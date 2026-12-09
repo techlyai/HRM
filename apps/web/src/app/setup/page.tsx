@@ -1,21 +1,20 @@
 'use client';
 
 import { ArrowRight } from 'lucide-react';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { FormEvent, useEffect, useState } from 'react';
 import { AuthShell } from '@/components/auth-shell';
-import { Button, ErrorNote, Field } from '@/components/ui';
+import { Button, ErrorNote, Field, Loading } from '@/components/ui';
 import { api, errorText } from '@/lib/api';
+import { getSetupStatus } from '@/lib/setup';
 
 const ZONES = ['Asia/Kolkata', 'Asia/Dubai', 'Asia/Singapore', 'Asia/Kathmandu', 'Asia/Dhaka', 'Asia/Colombo', 'Europe/London', 'Europe/Berlin', 'America/New_York', 'America/Chicago', 'America/Los_Angeles', 'Australia/Sydney', 'Africa/Nairobi', 'UTC'];
 
-const slugify = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
-
-export default function RegisterPage() {
+/** One-time setup: creates the company and the MD (Super Admin). Unavailable once done. */
+export default function SetupPage() {
 	const router = useRouter();
-	const [f, setF] = useState({ businessName: '', slug: '', timezone: 'Asia/Kolkata', employeeCodePrefix: 'EMP', adminName: '', email: '', password: '' });
-	const [slugTouched, setSlugTouched] = useState(false);
+	const [ready, setReady] = useState(false);
+	const [f, setF] = useState({ companyName: '', timezone: 'Asia/Kolkata', employeeCodePrefix: 'EMP', adminName: '', email: '', password: '' });
 	const [error, setError] = useState<string | null>(null);
 	const [busy, setBusy] = useState(false);
 
@@ -24,19 +23,22 @@ export default function RegisterPage() {
 			const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
 			if (tz) setF((x) => ({ ...x, timezone: tz }));
 		} catch {}
-	}, []);
+		getSetupStatus()
+			.then((s) => (s.configured ? router.replace('/login') : setReady(true)))
+			.catch((e) => {
+				setError(errorText(e));
+				setReady(true);
+			});
+	}, [router]);
 
-	const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
-		const v = e.target.value;
-		setF((x) => ({ ...x, [k]: v, ...(k === 'businessName' && !slugTouched ? { slug: slugify(v) } : {}) }));
-	};
+	const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF((x) => ({ ...x, [k]: e.target.value }));
 
 	async function submit(e: FormEvent) {
 		e.preventDefault();
 		setBusy(true);
 		setError(null);
 		try {
-			const r = await api<{ tenant: { slug: string } }>('/public/register', { body: f });
+			const r = await api<{ tenant: { slug: string } }>('/public/setup', { body: f });
 			router.push(`/${r.tenant.slug}/admin?welcome=1`);
 		} catch (err) {
 			setError(errorText(err));
@@ -44,28 +46,14 @@ export default function RegisterPage() {
 		}
 	}
 
+	if (!ready) return <Loading label="Checking setup" />;
 	const zones = ZONES.includes(f.timezone) ? ZONES : [f.timezone, ...ZONES];
 
 	return (
-		<AuthShell title="Register your business" subtitle="Create a private workspace. You will be its MD (Super Admin).">
+		<AuthShell title="Set up your company" subtitle="This is done once. The account you create here is the MD (Super Admin), who controls every other admin.">
 			<form onSubmit={submit} className="space-y-4">
-				<Field label="Business name">
-					<input className="input" required value={f.businessName} onChange={set('businessName')} placeholder="Acme Industries Pvt Ltd" autoFocus />
-				</Field>
-				<Field label="Workspace address" hint="Your team signs in here. Lowercase letters, numbers and hyphens.">
-					<div className="flex items-center rounded-lg border border-line bg-surface focus-within:ring-4 focus-within:ring-[var(--ring)]">
-						<span className="pl-3 text-[13px] text-muted">yourdomain/</span>
-						<input
-							className="h-10 w-full bg-transparent pr-3 text-[14px] outline-none"
-							required
-							value={f.slug}
-							onChange={(e) => {
-								setSlugTouched(true);
-								setF((x) => ({ ...x, slug: slugify(e.target.value) }));
-							}}
-							placeholder="acme"
-						/>
-					</div>
+				<Field label="Company name">
+					<input className="input" required minLength={2} value={f.companyName} onChange={set('companyName')} placeholder="Acme Industries Pvt Ltd" autoFocus />
 				</Field>
 				<div className="grid grid-cols-[1fr_120px] gap-3">
 					<Field label="Timezone">
@@ -80,10 +68,10 @@ export default function RegisterPage() {
 					</Field>
 				</div>
 				<div className="my-2 h-px bg-line" />
-				<Field label="Your name">
+				<Field label="MD name">
 					<input className="input" required value={f.adminName} onChange={set('adminName')} autoComplete="name" />
 				</Field>
-				<Field label="Work email">
+				<Field label="MD email">
 					<input className="input" type="email" required value={f.email} onChange={set('email')} autoComplete="email" />
 				</Field>
 				<Field label="Password" hint="At least 10 characters with a letter and a number.">
@@ -91,11 +79,8 @@ export default function RegisterPage() {
 				</Field>
 				{error && <ErrorNote message={error} />}
 				<Button type="submit" loading={busy} className="h-11 w-full">
-					Create workspace <ArrowRight className="size-4" />
+					Create company <ArrowRight className="size-4" />
 				</Button>
-				<p className="text-center text-[13px] text-muted">
-					Already registered? <Link href="/login" className="font-medium text-ink underline-offset-4 hover:underline">Sign in</Link>
-				</p>
 			</form>
 		</AuthShell>
 	);

@@ -1,7 +1,7 @@
 # 9. Roadmap
 
 ## Delivered (v1)
-Multi-tenant registration · RBAC · onboarding with OCR and documents · WhatsApp links and reminders · GPS geofence with confidence scoring · optional face verification · configurable modules and approvals · leave/permission/missed punch · dashboard · 11 reports with Excel/PDF/CSV/print · delivery log · audit log · light/dark UI.
+One-time company setup · RBAC · onboarding with OCR and documents · WhatsApp links and reminders · GPS geofence with confidence scoring · optional face verification · configurable modules and approvals · leave/permission/missed punch · dashboard · 11 reports with Excel/PDF/CSV/print · delivery log · audit log · light/dark UI.
 
 ## Next
 1. **Product name and branding** — set in `apps/web/src/lib/brand.ts` and the default templates once the name is chosen.
@@ -12,4 +12,4 @@ Multi-tenant registration · RBAC · onboarding with OCR and documents · WhatsA
 6. **Regularisation rules** — auto-flag repeated late arrivals, LOP calculation.
 7. **Native wrapper / PWA install** with background location prompts.
 8. **SSO for admins** (Google Workspace / Microsoft Entra).
-9. **Billing** per workspace (seats).
+9. **Multiple companies** (self-registration and billing), if needed later; data is already scoped per company.

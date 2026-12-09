@@ -6,9 +6,10 @@ Base path `/api`. JSON in and out. Mutating requests must send `X-HRM-Client: 1`
 | Method | Path | Body / notes |
 |---|---|---|
 | GET | `/public/health` | liveness |
-| GET | `/public/tenant/:slug` | workspace name for branding |
-| POST | `/public/register` | `{businessName, slug, timezone, employeeCodePrefix, adminName, email, password}` |
-| POST | `/public/login` | `{slug, email, password}` → admin cookie |
+| GET | `/public/tenant/:slug` | company name for branding |
+| GET | `/public/setup` | `{configured, company: {name, slug} \| null}` |
+| POST | `/public/setup` | first run only: `{companyName, timezone, employeeCodePrefix, adminName, email, password}` → MD cookie. 409 once the company exists |
+| POST | `/public/login` | `{email, password}` → admin cookie |
 | POST | `/public/attend/verify` | `{slug, token, employeeCode}` → employee cookie (45 min). 401 `reason`: invalid, expired, used, locked, wrong_code |
 | POST | `/public/attend/request-link` | `{slug, employeeCode}` — always generic response; rate-limited |
 | POST | `/public/portal/login` | `{slug, employeeCode, password}` → employee cookie (8 h) |

@@ -1,12 +1,12 @@
 # 1. Software Requirements Specification (SRS)
 
 ## 1.1 Purpose
-A multi-tenant HRMS focused on **verified attendance**. Any business registers a workspace and gets an isolated portal at `/{workspace}`. Employees mark attendance from a one-time WhatsApp link (or a password login) using GPS geofencing with layered fraud checks and optional face verification. Admins manage onboarding, requests, reports and policy.
+A single-company HRMS focused on **verified attendance**. The company and its MD account are created once, on first run; there is no public sign-up. Employees mark attendance from a one-time WhatsApp link (or a password login) using GPS geofencing with layered fraud checks and optional face verification. Admins manage onboarding, requests, reports and policy.
 
 ## 1.2 Actors
 | Actor | Description |
 |---|---|
-| Business owner / MD | Registers the workspace and becomes **Super Admin**. Holds every permission and is the only role that can manage admins, office locations, policies and the audit log. |
+| MD | Creates the company in first-run setup and becomes **Super Admin**. Holds every permission and is the only role that can manage admins, office locations, policies and the audit log. |
 | Manager / Admin | Created by the Super Admin with an explicit list of granular permissions. |
 | Employee | Uses the mobile portal: **IN / OUT / VIEW**. |
 | System | Reminder scheduler, outbound message worker, retention purge. |
@@ -14,11 +14,11 @@ A multi-tenant HRMS focused on **verified attendance**. Any business registers a
 ## 1.3 Functional requirements
 | ID | Requirement | Status |
 |---|---|---|
-| FR-1 | Business self-registration with a unique workspace slug; a default shift and leave types (CL, SL, EL, LOP) are created | Done |
-| FR-2 | Tenant isolation: every query is scoped by `tenantId` from the session | Done |
+| FR-1 | One-time company setup creating the company and the MD (Super Admin); refused once done. A default shift and leave types (CL, SL, EL, LOP) are created | Done |
+| FR-2 | Data scoping: every query is scoped by the company id from the session (defence in depth) | Done |
 | FR-3 | Super Admin creates admins and grants/revokes granular permissions; revocation is immediate | Done |
 | FR-4 | Employee onboarding with Aadhaar name/number (Verhoeff-validated, encrypted), contact, department, designation, shift, office, manager | Done |
-| FR-5 | Unique employee codes per workspace, generated atomically, **never reused** (employees are never hard-deleted) | Done |
+| FR-5 | Unique employee codes, generated atomically, **never reused** (employees are never hard-deleted) | Done |
 | FR-6 | Document upload (PDF/JPG/PNG, 10 MB, magic-byte checked), private storage, signed short-lived download links | Done |
 | FR-7 | Optional browser OCR to prefill Aadhaar details (admin confirms every field) | Done |
 | FR-8 | WhatsApp attendance link sent N minutes (default 5) before shift start; skipped on holidays, weekly offs, approved leave | Done |
@@ -39,4 +39,4 @@ A multi-tenant HRMS focused on **verified attendance**. Any business registers a
 - **Integrity**: no dummy data; attendance and audit tables reject UPDATE/DELETE via Postgres triggers; idempotent punches (nonce) and per-employee advisory locks.
 - **Reliability**: outbound messages never fail silently (retry with backoff, FAILED state, admin alert, manual retry).
 - **Usability**: mobile-first portal with three large actions; responsive admin; light/dark themes; print styles.
-- **Time zones**: each workspace has an IANA timezone; work dates and shifts (including overnight) are computed in it.
+- **Time zones**: the company has an IANA timezone; work dates and shifts (including overnight) are computed in it.

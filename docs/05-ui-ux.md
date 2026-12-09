@@ -9,9 +9,9 @@
 ## Screen map
 ```mermaid
 flowchart TD
-  L[Landing /] --> R[Register business]
-  L --> LG[Admin sign in]
-  R --> D
+  L[/] -->|first run| S[Set up company]
+  L -->|afterwards| LG[Admin sign in]
+  S --> D
   LG --> D[Dashboard]
   D --> EMP[Employees] --> EN[Onboard wizard] & ED[Employee profile<br/>profile · attendance · documents · face]
   D --> AT[Attendance<br/>register · punch ledger · correct · void]

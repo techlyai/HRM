@@ -76,7 +76,7 @@ function Login({ tenant, onDone }: { tenant: string; onDone: () => void }) {
 	const [err, setErr] = useState<string | null>(null);
 	const [busy, setBusy] = useState(false);
 	useEffect(() => {
-		api<{ name: string }>(`/public/tenant/${tenant}`).then((t) => setCompany(t.name)).catch(() => setErr('Workspace not found'));
+		api<{ name: string }>(`/public/tenant/${tenant}`).then((t) => setCompany(t.name)).catch(() => setErr('Company not found'));
 		setCode(localStorage.getItem(`hrm-code-${tenant}`) ?? '');
 	}, [tenant]);
 	async function submit(e: FormEvent) {

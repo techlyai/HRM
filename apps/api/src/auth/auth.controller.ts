@@ -30,21 +30,19 @@ const password = z
 	.regex(/[A-Za-z]/, 'Password must contain a letter')
 	.regex(/\d/, 'Password must contain a number');
 
-const registerSchema = z.object({
-	businessName: z.string().trim().min(2).max(120),
-	slug: z
-		.string()
-		.trim()
-		.toLowerCase()
-		.regex(/^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$/, 'Use 3-40 lowercase letters, numbers or hyphens'),
-	timezone: z.string().refine((tz) => {
-		try {
-			new Intl.DateTimeFormat('en', { timeZone: tz });
-			return true;
-		} catch {
-			return false;
-		}
-	}, 'Unknown timezone'),
+const timezone = z.string().refine((tz) => {
+	try {
+		new Intl.DateTimeFormat('en', { timeZone: tz });
+		return true;
+	} catch {
+		return false;
+	}
+}, 'Unknown timezone');
+
+/** One-time company setup: creates the company and its MD (Super Admin). Refused once the company exists. */
+const setupSchema = z.object({
+	companyName: z.string().trim().min(2).max(120),
+	timezone,
 	employeeCodePrefix: z
 		.string()
 		.trim()
@@ -55,7 +53,7 @@ const registerSchema = z.object({
 	password,
 });
 
-const loginSchema = z.object({ slug: z.string().trim().toLowerCase(), email: z.string().trim().email(), password: z.string().min(1).max(200) });
+const loginSchema = z.object({ slug: z.string().trim().toLowerCase().optional(), email: z.string().trim().email(), password: z.string().min(1).max(200) });
 
 // Constant work factor for unknown users so response time does not reveal which emails exist.
 const DUMMY_HASH = bcrypt.hashSync('not-a-real-password-0', 12);
@@ -79,12 +77,20 @@ export class AuthController {
 		return t;
 	}
 
+	/** Tells the web app whether the company has been set up, and its public name and address. */
+	@Public()
+	@Get('public/setup')
+	async setupStatus() {
+		const t = await this.tenants.company();
+		return t ? { configured: true, company: { name: t.name, slug: t.slug } } : { configured: false, company: null };
+	}
+
 	@Public()
 	@Throttle({ default: { limit: 5, ttl: 60_000 } })
-	@Post('public/register')
-	async register(@Body() body: unknown, @Res({ passthrough: true }) res: Response) {
-		const input = parse(registerSchema, body);
-		const { tenant, user } = await this.tenants.register(input);
+	@Post('public/setup')
+	async setup(@Body() body: unknown, @Res({ passthrough: true }) res: Response) {
+		const input = parse(setupSchema, body);
+		const { tenant, user } = await this.tenants.setupCompany(input);
 		this.sessions.issueAdmin(res, user);
 		return { tenant: { name: tenant.name, slug: tenant.slug } };
 	}
@@ -95,7 +101,7 @@ export class AuthController {
 	@Post('public/login')
 	async login(@Body() body: unknown, @Res({ passthrough: true }) res: Response, @ReqCtx() ctx: RequestContext) {
 		const input = parse(loginSchema, body);
-		const tenant = await this.prisma.tenant.findUnique({ where: { slug: input.slug } });
+		const tenant = input.slug ? await this.prisma.tenant.findUnique({ where: { slug: input.slug } }) : await this.tenants.company();
 		const user = tenant
 			? await this.prisma.user.findUnique({ where: { tenantId_email: { tenantId: tenant.id, email: input.email.toLowerCase() } } })
 			: null;
@@ -104,7 +110,7 @@ export class AuthController {
 			if (tenant && user) {
 				await this.audit.system(tenant.id, `${user.email}`, { action: 'auth.login.failed', entity: 'User', entityId: user.id }, ctx.ip);
 			}
-			throw new UnauthorizedException('Invalid workspace, email or password');
+			throw new UnauthorizedException('Invalid email or password');
 		}
 		await this.prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
 		await this.audit.system(tenant.id, `${user.name} <${user.email}>`, { action: 'auth.login', entity: 'User', entityId: user.id }, ctx.ip);

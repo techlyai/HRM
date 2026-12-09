@@ -94,7 +94,7 @@ function GettingStarted() {
 	if (steps.every((s) => s.done)) return null;
 	return (
 		<Card className="mb-6">
-			<CardHeader title="Set up your workspace" subtitle="Three steps and your team can start marking attendance from WhatsApp." />
+			<CardHeader title="Getting started" subtitle="Three steps and your team can start marking attendance from WhatsApp." />
 			<div className="grid gap-px bg-line sm:grid-cols-3">
 				{steps.map((s, i) => (
 					<Link key={i} href={s.href} className="flex items-center gap-3 bg-surface px-5 py-4 text-[13.5px] hover:bg-surface-2/60">

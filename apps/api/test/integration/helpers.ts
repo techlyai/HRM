@@ -2,6 +2,7 @@ import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { AppModule } from '../../src/app.module';
+import { TenantService } from '../../src/auth/tenant.service';
 import { configureApp } from '../../src/bootstrap';
 import { PrismaService } from '../../src/prisma/prisma.service';
 
@@ -36,10 +37,10 @@ export type Agent = ReturnType<typeof agent>;
 
 export const PASSWORD = 'Str0ngPassw0rd!';
 
+/** Creates a data-isolated company directly (there is no public registration) and signs its MD in. */
 export async function registerTenant(app: INestApplication, slug: string) {
-	const admin = agent(app);
-	const res = await admin.post('/api/public/register', {
-		businessName: `${slug} Pvt Ltd`,
+	await app.get(TenantService).createIsolated({
+		companyName: `${slug} Pvt Ltd`,
 		slug,
 		timezone: 'Asia/Kolkata',
 		employeeCodePrefix: 'EMP',
@@ -47,7 +48,9 @@ export async function registerTenant(app: INestApplication, slug: string) {
 		email: `md@${slug}.test`,
 		password: PASSWORD,
 	});
-	if (res.status !== 201) throw new Error(`register failed ${res.status} ${JSON.stringify(res.body)}`);
+	const admin = agent(app);
+	const res = await admin.post('/api/public/login', { slug, email: `md@${slug}.test`, password: PASSWORD });
+	if (res.status !== 200) throw new Error(`login failed ${res.status} ${JSON.stringify(res.body)}`);
 	const me = await admin.get('/api/admin/me');
 	return { admin, tenantId: me.body.tenant.id as string, slug };
 }

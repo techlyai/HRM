@@ -26,17 +26,35 @@ afterAll(async () => {
 	await app.close();
 });
 
-describe('Business registration & multi-tenant isolation', () => {
-	it('registers isolated workspaces and refuses duplicate or reserved slugs', async () => {
-		await registerTenant(app, 'acme');
-		const dup = await agent(app).post('/api/public/register', {
-			businessName: 'Other', slug: 'acme', timezone: 'Asia/Kolkata', adminName: 'X Y', email: 'x@y.test', password: 'Str0ngPassw0rd!',
-		});
-		expect(dup.status).toBe(409);
-		const reserved = await agent(app).post('/api/public/register', {
-			businessName: 'Other', slug: 'admin', timezone: 'Asia/Kolkata', adminName: 'X Y', email: 'x@y.test', password: 'Str0ngPassw0rd!',
-		});
-		expect(reserved.status).toBe(409);
+describe('Company setup & data isolation', () => {
+	it('sets the company up once, then refuses further setup and there is no public registration', async () => {
+		await resetDb(app);
+		const before = await agent(app).get('/api/public/setup');
+		expect(before.body).toEqual({ configured: false, company: null });
+		const md = agent(app);
+		const body = { companyName: 'Acme Industries', timezone: 'Asia/Kolkata', adminName: 'Managing Director', email: 'md@acme.test', password: 'Str0ngPassw0rd!' };
+		const first = await md.post('/api/public/setup', body);
+		expect(first.status).toBe(201);
+		expect(first.body.tenant.slug).toBe('acme-industries');
+		const me = await md.get('/api/admin/me');
+		expect(me.body.isSuper).toBe(true);
+		const again = await agent(app).post('/api/public/setup', { ...body, email: 'intruder@x.test' });
+		expect(again.status).toBe(409);
+		expect((await agent(app).get('/api/public/setup')).body.configured).toBe(true);
+		expect((await agent(app).post('/api/public/register', body)).status).toBe(404);
+		// Sign-in needs only email + password
+		const login = await agent(app).post('/api/public/login', { email: 'md@acme.test', password: 'Str0ngPassw0rd!' });
+		expect(login.status).toBe(200);
+		expect(login.body.tenant.slug).toBe('acme-industries');
+	});
+
+	it('serialises concurrent setup attempts so only one succeeds', async () => {
+		await resetDb(app);
+		const mk = (i: number) =>
+			agent(app).post('/api/public/setup', { companyName: `Race ${i} Co`, timezone: 'UTC', adminName: 'Owner Name', email: `o${i}@race.test`, password: 'Str0ngPassw0rd!' });
+		const results = await Promise.all([mk(1), mk(2), mk(3)]);
+		expect(results.filter((r) => r.status === 201)).toHaveLength(1);
+		expect(results.filter((r) => r.status === 409)).toHaveLength(2);
 	});
 
 	it("never lets one business read another business's data", async () => {

@@ -24,12 +24,14 @@ export function AuthShell({ title, subtitle, children, aside }: { title: string;
 				<div className="absolute inset-0 opacity-[0.5] [background-image:radial-gradient(var(--line-strong)_1px,transparent_1px)] [background-size:22px_22px]" />
 				<div className="relative flex h-full flex-col justify-end p-14">
 					{aside ?? (
-						<blockquote className="max-w-md">
-							<p className="font-display text-[34px] leading-[1.15] tracking-[-0.01em]">
-								“The register closes itself. We stopped chasing attendance sheets the first week.”
-							</p>
-							<footer className="mt-5 text-[13px] text-muted">Operations Head, multi-site retail</footer>
-						</blockquote>
+						<div className="max-w-md">
+							<p className="font-display text-[34px] leading-[1.15] tracking-[-0.01em]">{BRAND.tagline}</p>
+							<ul className="mt-6 space-y-2 text-[13.5px] text-muted">
+								<li>WhatsApp attendance link before every shift</li>
+								<li>GPS-verified IN and OUT at your office</li>
+								<li>Requests, approvals and reports in one place</li>
+							</ul>
+						</div>
 					)}
 				</div>
 			</div>

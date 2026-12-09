@@ -81,7 +81,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
 				setMe(m);
 			})
 			.catch((e) => {
-				if (e instanceof ApiError && e.status === 401) router.replace(`/login?workspace=${tenant}&next=${encodeURIComponent(pathname)}`);
+				if (e instanceof ApiError && e.status === 401) router.replace(`/login?next=${encodeURIComponent(pathname)}`);
 			});
 	}, [tenant, router, pathname]);
 
@@ -93,7 +93,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
 		return () => document.removeEventListener('mousedown', close);
 	}, []);
 
-	if (!me) return <Loading label="Opening your workspace" />;
+	if (!me) return <Loading label="Opening" />;
 	const can = (p: string) => me.isSuper || me.permissions.includes(p);
 
 	async function openBell() {
@@ -108,7 +108,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
 
 	async function logout() {
 		await api('/admin/logout', { method: 'POST' }).catch(() => {});
-		router.replace(`/login?workspace=${tenant}`);
+		router.replace('/login');
 	}
 
 	const nav = (

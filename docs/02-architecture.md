@@ -33,11 +33,11 @@ flowchart LR
 | Path | Contents |
 |---|---|
 | `apps/api` | NestJS 11 + Prisma 6. Modules: auth/tenant, admins, org, employees, storage, attendance, requests, notifications, face, reports, dashboard, portal, settings |
-| `apps/web` | Next.js 15 (App Router) + Tailwind 4. `/register`, `/login`, `/{tenant}/admin/*`, `/{tenant}/attend`, `/{tenant}/portal/*` |
+| `apps/web` | Next.js 15 (App Router) + Tailwind 4. `/setup` (first run only), `/login`, `/{tenant}/admin/*`, `/{tenant}/attend`, `/{tenant}/portal/*` |
 | `docker-compose.yml` | Postgres (5434) and Mailpit (SMTP 1026, UI 8026) for local use |
 
 ## Key design decisions
-- **Shared database, tenant column**: every row carries `tenantId`; the session determines the tenant, never the URL. The URL slug is only for routing and branding.
+- **Single company, scoped rows**: the product serves one company. Every row still carries `tenantId`, taken from the session and never the URL, so data stays scoped. The URL slug is only for routing and branding.
 - **Postgres as the queue**: `OutboundMessage` rows are claimed with `FOR UPDATE SKIP LOCKED`, so multiple API instances can run workers safely without Redis.
 - **Append-only attendance**: `AttendanceEvent` is the source of truth; `AttendanceDay` is a recomputed projection.
 - **Pure verification core**: geofence, risk scoring, liveness and reminder windows are pure functions with unit tests.

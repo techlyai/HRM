@@ -1,6 +1,6 @@
 # HRM Portal
 
-Multi-tenant HRMS with **verified attendance**. Any business registers a workspace and gets its own isolated portal at `/{workspace}`:
+HRMS for a single company with **verified attendance**. There is no public sign-up: the company and its MD account are created once, on first run.
 
 - **Admin web** for the MD (Super Admin) and managers with granular permissions: onboarding, attendance, approvals, reports, policies.
 - **Employee mobile portal** opened from a one-time **WhatsApp link**: three buttons, **IN / OUT / VIEW**, with GPS geofencing, fraud checks and optional face verification.
@@ -23,7 +23,7 @@ npx -w apps/api prisma migrate deploy
 npm run local                       # builds, then starts API :4000 and web :3000
 ```
 
-Open http://localhost:3000 → **Register your business** → you land in your workspace as Super Admin.
+Open http://localhost:3000. On the first run you see **Set up your company**: enter the company name, timezone, code prefix and the MD's login. This screen works only once; after that, http://localhost:3000 opens sign-in (email + password).
 Then: add an **office location** (map + radius) → review shifts → **onboard an employee** → use **Send attendance link** on the employee profile. In development the WhatsApp message is written to the API log and to **Messages** in the admin; open the link on a phone or browser to mark attendance.
 
 `npm run dev` (hot reload) also works but needs about 4 GB of free memory for Next.js dev compilation; `npm run local` is lighter.

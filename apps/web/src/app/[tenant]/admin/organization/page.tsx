@@ -58,7 +58,7 @@ export default function OrganizationPage() {
 
 			{tab === 'shifts' && (
 				<Card>
-					<CardHeader title="Shifts" subtitle="Times are in the workspace timezone. Grace minutes decide when an IN counts as late." action={editable && <Button size="sm" onClick={() => setShiftModal('new')}><Plus className="size-4" /> New shift</Button>} />
+					<CardHeader title="Shifts" subtitle="Times are in the company timezone. Grace minutes decide when an IN counts as late." action={editable && <Button size="sm" onClick={() => setShiftModal('new')}><Plus className="size-4" /> New shift</Button>} />
 					<div className="grid gap-px bg-line sm:grid-cols-2 xl:grid-cols-3">
 						{data.shifts.map((s) => (
 							<button key={s.id} disabled={!editable} onClick={() => setShiftModal(s)} className="bg-surface p-5 text-left transition hover:bg-surface-2/50 disabled:cursor-default">
