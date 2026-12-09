@@ -32,11 +32,13 @@ npm run demo        # WIPES the local database, then loads a sample company
 ```
 Loads "Demo Industries Pvt Ltd": 2 offices, 2 shifts, 5 departments, 14 employees and attendance from the 1st of last month to today (late arrivals, absences, rejected out-of-fence attempts, an admin correction, an approved missed punch), requests in every state, holidays, delivery log samples.
 
-| Sign in at http://localhost:3000/login | Login | Password |
-|---|---|---|
-| Admin tab: MD (Super Admin) | md@demo.local | Demo@12345 |
-| Admin tab: HR Manager (limited permissions) | hr@demo.local | Demo@12345 |
-| Employee tab | EMP0001 … EMP0014 | Demo@12345 |
+| Who | Sign in at | Login | Password |
+|---|---|---|---|
+| MD (Super Admin) | http://localhost:3000/login | md@demo.local | Demo@12345 |
+| HR Manager (limited permissions) | http://localhost:3000/login | hr@demo.local | Demo@12345 |
+| Employee portal | http://localhost:3000/demo-industries-pvt-ltd/portal | EMP0001 … EMP0014 | Demo@12345 |
+
+`/login` is for admins only. Employees use their portal link (or the one-time WhatsApp attendance link).
 
 The script refuses to run with `NODE_ENV=production`.
 
