@@ -5,6 +5,7 @@
   "scripts": {
     "build": "nest build",
     "start": "node dist/main.js",
+    "demo:seed": "node dist/demo/seed.js",
     "start:dev": "nest start --watch",
     "prisma:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",

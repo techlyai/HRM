@@ -26,6 +26,20 @@ npm run local                       # builds, then starts API :4000 and web :300
 Open http://localhost:3000. On the first run you see **Set up your company**: enter the company name, timezone, code prefix and the MD's login. This screen works only once; after that, http://localhost:3000 opens sign-in (email + password).
 Then: add an **office location** (map + radius) → review shifts → **onboard an employee** → use **Send attendance link** on the employee profile. In development the WhatsApp message is written to the API log and to **Messages** in the admin; open the link on a phone or browser to mark attendance.
 
+### Demo data (local only)
+```bash
+npm run demo        # WIPES the local database, then loads a sample company
+```
+Loads "Demo Industries Pvt Ltd": 2 offices, 2 shifts, 5 departments, 14 employees and attendance from the 1st of last month to today (late arrivals, absences, rejected out-of-fence attempts, an admin correction, an approved missed punch), requests in every state, holidays, delivery log samples.
+
+| Sign in at http://localhost:3000/login | Login | Password |
+|---|---|---|
+| Admin tab: MD (Super Admin) | md@demo.local | Demo@12345 |
+| Admin tab: HR Manager (limited permissions) | hr@demo.local | Demo@12345 |
+| Employee tab | EMP0001 … EMP0014 | Demo@12345 |
+
+The script refuses to run with `NODE_ENV=production`.
+
 `npm run dev` (hot reload) also works but needs about 4 GB of free memory for Next.js dev compilation; `npm run local` is lighter.
 
 ### Tests

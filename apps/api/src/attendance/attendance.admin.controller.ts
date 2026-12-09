@@ -1,7 +1,25 @@
-import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
 import { z } from 'zod';
 import { Admin, AdminAccess, AdminSession, ReqCtx, RequestContext } from '../common/auth';
-import { dateOnly, localDate } from '../common/time';
+import { dateOnly, eachDate, localDate } from '../common/time';
+
+const MAX_DAYS = 93;
+
+interface EmployeeSummary {
+	employeeId: string;
+	employeeCode: string;
+	name: string;
+	department: string;
+	location: string;
+	workdays: number;
+	present: number;
+	incomplete: number;
+	absent: number;
+	late: number;
+	leave: number;
+	holidays: number;
+	workedMinutes: number;
+}
 import { parse, zDate, zTime } from '../common/validation';
 import { PrismaService } from '../prisma/prisma.service';
 import { ReportsService } from '../reports/reports.service';
@@ -15,32 +33,60 @@ export class AttendanceAdminController {
 		private readonly reports: ReportsService,
 	) {}
 
-	/** Live register for one date. */
+	/** Resolve ?from=&to= (or legacy ?date=) to a validated inclusive range in the company timezone. */
+	private async range(tenantId: string, q: Record<string, string>) {
+		const tenant = await this.prisma.tenant.findUniqueOrThrow({ where: { id: tenantId } });
+		const iso = (v?: string) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : undefined);
+		const today = localDate(new Date(), tenant.timezone);
+		const from = iso(q.from) ?? iso(q.date) ?? today;
+		const to = iso(q.to) ?? iso(q.date) ?? from;
+		if (to < from) throw new BadRequestException('"To" date is before "From" date');
+		if (eachDate(from, to).length > MAX_DAYS) throw new BadRequestException(`Choose a range of at most ${MAX_DAYS} days`);
+		return { tenant, from, to };
+	}
+
+	/**
+	 * Attendance register for a date or a range. Returns one row per employee per day, plus a
+	 * per-employee summary (present/absent/late/leave days, hours) for ranges.
+	 */
 	@AdminAccess('attendance.view')
 	@Get('register')
 	async register(@Admin() a: AdminSession, @Query() q: Record<string, string>) {
-		const tenant = await this.prisma.tenant.findUniqueOrThrow({ where: { id: a.tenantId } });
-		const date = q.date && /^\d{4}-\d{2}-\d{2}$/.test(q.date) ? q.date : localDate(new Date(), tenant.timezone);
-		const rows = await this.reports.register(a.tenantId, date, date, { departmentId: q.departmentId, officeLocationId: q.officeLocationId });
-		return { date, timezone: tenant.timezone, rows };
+		const { tenant, from, to } = await this.range(a.tenantId, q);
+		const rows = await this.reports.register(a.tenantId, from, to, { departmentId: q.departmentId, officeLocationId: q.officeLocationId });
+		const byEmp = new Map<string, EmployeeSummary>();
+		for (const r of rows) {
+			const s =
+				byEmp.get(r.employeeId) ??
+				{ employeeId: r.employeeId, employeeCode: r.employeeCode, name: r.name, department: r.department, location: r.location, workdays: 0, present: 0, incomplete: 0, absent: 0, late: 0, leave: 0, holidays: 0, workedMinutes: 0 };
+			if (['PRESENT', 'INCOMPLETE', 'ABSENT'].includes(r.status)) s.workdays++;
+			if (r.status === 'PRESENT') s.present++;
+			if (r.status === 'INCOMPLETE') s.incomplete++;
+			if (r.status === 'ABSENT') s.absent++;
+			if (r.status === 'ON_LEAVE') s.leave++;
+			if (r.status === 'HOLIDAY') s.holidays++;
+			if (r.isLate) s.late++;
+			s.workedMinutes += r.workedMinutes;
+			byEmp.set(r.employeeId, s);
+		}
+		return { date: from, from, to, timezone: tenant.timezone, rows, summary: [...byEmp.values()] };
 	}
 
 	/** Full punch ledger including rejected attempts, with confidence and risk flags. */
 	@AdminAccess('attendance.view')
 	@Get('events')
 	async events(@Admin() a: AdminSession, @Query() q: Record<string, string>) {
-		const tenant = await this.prisma.tenant.findUniqueOrThrow({ where: { id: a.tenantId } });
-		const date = q.date && /^\d{4}-\d{2}-\d{2}$/.test(q.date) ? q.date : localDate(new Date(), tenant.timezone);
+		const { from, to } = await this.range(a.tenantId, q);
 		return this.prisma.attendanceEvent.findMany({
 			where: {
 				tenantId: a.tenantId,
-				workDate: dateOnly(date),
+				workDate: { gte: dateOnly(from), lte: dateOnly(to) },
 				...(q.employeeId ? { employeeId: q.employeeId } : {}),
 				...(q.accepted === 'true' ? { accepted: true } : q.accepted === 'false' ? { accepted: false } : {}),
 			},
 			include: { employee: { select: { employeeCode: true, firstName: true, lastName: true } }, officeLocation: { select: { name: true } } },
 			orderBy: { serverTime: 'desc' },
-			take: 500,
+			take: 1000,
 		});
 	}
 

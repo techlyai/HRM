@@ -386,3 +386,25 @@ describe('WhatsApp attendance link', () => {
 		expect(tokens.every((t) => /^[a-f0-9]{64}$/.test(t.tokenHash))).toBe(true);
 	});
 });
+
+describe('Attendance register date ranges', () => {
+	it('returns day-wise rows and a per-employee summary for a range, and validates the range', async () => {
+		const { admin } = await registerTenant(app, 'range-co');
+		const org = await setupOrg(admin);
+		await createEmployee(admin, org, { joiningDate: '2024-01-01' });
+		await createEmployee(admin, org, { joiningDate: '2024-01-01', phone: '9555555551' });
+		const res = await admin.get('/api/admin/attendance/register?from=2025-03-01&to=2025-03-31');
+		expect(res.status).toBe(200);
+		expect(res.body.rows).toHaveLength(2 * 31);
+		expect(res.body.summary).toHaveLength(2);
+		const s = res.body.summary[0];
+		expect(s.workdays).toBeGreaterThan(20); // Mon-Sat shift, past month: all absent
+		expect(s.absent).toBe(s.workdays);
+		expect((await admin.get('/api/admin/attendance/register?from=2025-03-10&to=2025-03-01')).status).toBe(400);
+		expect((await admin.get('/api/admin/attendance/register?from=2025-01-01&to=2025-06-30')).status).toBe(400);
+		expect((await admin.get('/api/admin/attendance/events?from=2025-03-01&to=2025-03-31')).status).toBe(200);
+		// Legacy single-date query still works
+		const one = await admin.get('/api/admin/attendance/register?date=2025-03-03');
+		expect(one.body.rows).toHaveLength(2);
+	});
+});

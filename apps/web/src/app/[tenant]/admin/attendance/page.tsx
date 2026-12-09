@@ -1,11 +1,11 @@
 'use client';
 
-import { Ban, CalendarCheck2, Plus, ShieldAlert } from 'lucide-react';
+import { Ban, CalendarCheck2, CalendarRange, Plus, ShieldAlert } from 'lucide-react';
 import { useState } from 'react';
 import { useAdmin } from '@/components/admin-context';
 import { Badge, Button, Card, cx, Empty, ErrorNote, Field, Loading, Modal, PageHeader, StatusBadge, Tabs, useApiData, useToast } from '@/components/ui';
 import { api, errorText } from '@/lib/api';
-import { fmtTime, hm, todayIso } from '@/lib/format';
+import { fmtDate, fmtDateTime, fmtTime, hm, todayIso } from '@/lib/format';
 
 interface RegisterRow {
 	employeeId: string;
@@ -53,46 +53,191 @@ function Confidence({ v }: { v: number }) {
 	);
 }
 
+type PresetKey = 'today' | 'yesterday' | 'thisWeek' | 'lastWeek' | 'thisMonth' | 'lastMonth' | 'custom';
+const PRESETS: { key: PresetKey; label: string }[] = [
+	{ key: 'today', label: 'Today' },
+	{ key: 'yesterday', label: 'Yesterday' },
+	{ key: 'thisWeek', label: 'This week' },
+	{ key: 'lastWeek', label: 'Last week' },
+	{ key: 'thisMonth', label: 'This month' },
+	{ key: 'lastMonth', label: 'Last month' },
+	{ key: 'custom', label: 'Custom' },
+];
+
+const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const addDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+
+/** Inclusive date range for a preset; weeks start on Monday, ranges never run past today. */
+function presetRange(key: Exclude<PresetKey, 'custom'>): { from: string; to: string } {
+	const now = new Date();
+	const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+	const monday = addDays(today, -((today.getDay() + 6) % 7));
+	switch (key) {
+		case 'today':
+			return { from: iso(today), to: iso(today) };
+		case 'yesterday':
+			return { from: iso(addDays(today, -1)), to: iso(addDays(today, -1)) };
+		case 'thisWeek':
+			return { from: iso(monday), to: iso(today) };
+		case 'lastWeek':
+			return { from: iso(addDays(monday, -7)), to: iso(addDays(monday, -1)) };
+		case 'thisMonth':
+			return { from: iso(new Date(today.getFullYear(), today.getMonth(), 1)), to: iso(today) };
+		case 'lastMonth':
+			return { from: iso(new Date(today.getFullYear(), today.getMonth() - 1, 1)), to: iso(new Date(today.getFullYear(), today.getMonth(), 0)) };
+	}
+}
+
+interface Summary {
+	employeeId: string;
+	employeeCode: string;
+	name: string;
+	department: string;
+	location: string;
+	workdays: number;
+	present: number;
+	incomplete: number;
+	absent: number;
+	late: number;
+	leave: number;
+	holidays: number;
+	workedMinutes: number;
+}
+
+/** Statuses that are not expected working days; hidden from the range "All" view to keep it readable. */
+const NON_WORKING = ['WEEKLY_OFF', 'NOT_EMPLOYED', 'UPCOMING'];
+
+function Rate({ v }: { v: number | null }) {
+	if (v == null) return <span className="text-muted">—</span>;
+	const tone = v >= 90 ? 'bg-in' : v >= 75 ? 'bg-warn' : 'bg-out';
+	return (
+		<div className="flex items-center gap-2">
+			<div className="h-1.5 w-16 overflow-hidden rounded-full bg-surface-2">
+				<div className={cx('h-full rounded-full', tone)} style={{ width: `${v}%` }} />
+			</div>
+			<span className="num text-[12.5px]">{v}%</span>
+		</div>
+	);
+}
+
+function Stat({ label, value, sub, tone }: { label: string; value: string | number; sub?: string; tone?: string }) {
+	return (
+		<Card className="p-4">
+			<div className="text-[12px] font-medium text-muted">{label}</div>
+			<div className={cx('num mt-1 text-[24px] font-semibold tracking-[-0.02em]', tone)}>{value}</div>
+			{sub && <div className="mt-0.5 text-[12px] text-muted">{sub}</div>}
+		</Card>
+	);
+}
+
 export default function AttendancePage() {
 	const { can } = useAdmin();
 	const toast = useToast();
-	const [date, setDate] = useState(todayIso());
-	const [tab, setTab] = useState<'register' | 'ledger'>('register');
+	const [preset, setPreset] = useState<PresetKey>('today');
+	const [range, setRange] = useState(() => presetRange('today'));
+	const isRange = range.from !== range.to;
+	const [tab, setTab] = useState<'summary' | 'register' | 'ledger'>('register');
 	const [filter, setFilter] = useState('ALL');
-	const [correction, setCorrection] = useState<{ employeeId?: string } | null>(null);
+	const [correction, setCorrection] = useState<{ employeeId?: string; date?: string } | null>(null);
 	const [voiding, setVoiding] = useState<Event | null>(null);
-	const reg = useApiData(() => api<{ date: string; timezone: string; rows: RegisterRow[] }>(`/admin/attendance/register?date=${date}`), [date]);
-	const events = useApiData(() => (tab === 'ledger' ? api<Event[]>(`/admin/attendance/events?date=${date}`) : Promise.resolve(null)), [date, tab]);
+	const qs = `from=${range.from}&to=${range.to}`;
+	const reg = useApiData(() => api<{ from: string; to: string; timezone: string; rows: (RegisterRow & { date: string })[]; summary: Summary[] }>(`/admin/attendance/register?${qs}`), [qs]);
+	const events = useApiData(() => (tab === 'ledger' ? api<Event[]>(`/admin/attendance/events?${qs}`) : Promise.resolve(null)), [qs, tab]);
 	const tz = reg.data?.timezone;
 
-	const rows = (reg.data?.rows ?? []).filter((r) => filter === 'ALL' || (filter === 'LATE' ? r.isLate : r.status === filter));
-	const counts = (s: string) => (reg.data?.rows ?? []).filter((r) => (s === 'LATE' ? r.isLate : r.status === s)).length;
+	function choose(key: PresetKey) {
+		setPreset(key);
+		if (key !== 'custom') {
+			const r = presetRange(key);
+			setRange(r);
+			setFilter('ALL');
+			setTab((t) => (t === 'ledger' ? t : r.from === r.to ? 'register' : 'summary'));
+		}
+	}
+	function setCustom(part: 'from' | 'to', v: string) {
+		if (!v) return;
+		const next = { ...range, [part]: v };
+		if (next.to < next.from) next[part === 'from' ? 'to' : 'from'] = v;
+		setRange(next);
+		setTab((t) => (t === 'ledger' ? t : next.from === next.to ? 'register' : 'summary'));
+	}
+
+	const all = reg.data?.rows ?? [];
+	const visible = isRange ? all.filter((r) => !NON_WORKING.includes(r.status)) : all;
+	const rows = visible.filter((r) => filter === 'ALL' || (filter === 'LATE' ? r.isLate : r.status === filter));
+	const counts = (s: string) => visible.filter((r) => (s === 'LATE' ? r.isLate : r.status === s)).length;
+
+	const tot = (reg.data?.summary ?? []).reduce(
+		(a, s) => ({ workdays: a.workdays + s.workdays, present: a.present + s.present, incomplete: a.incomplete + s.incomplete, absent: a.absent + s.absent, late: a.late + s.late, leave: a.leave + s.leave, worked: a.worked + s.workedMinutes }),
+		{ workdays: 0, present: 0, incomplete: 0, absent: 0, late: 0, leave: 0, worked: 0 },
+	);
+	const attended = tot.present + tot.incomplete;
+	const rate = tot.workdays ? Math.round((attended / tot.workdays) * 1000) / 10 : null;
+	const rangeLabel = isRange ? `${fmtDate(range.from, { day: 'numeric', month: 'short' })} – ${fmtDate(range.to)}` : fmtDate(range.from, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 
 	return (
 		<>
 			<PageHeader
 				eyebrow="People"
 				title="Attendance"
-				description="The live register and the complete punch ledger, including rejected attempts and their verification signals."
+				description="Day-wise register, period summaries and the complete punch ledger, including rejected attempts and their verification signals."
 				actions={
-					<>
-						<input type="date" className="input w-auto" value={date} max={todayIso()} onChange={(e) => setDate(e.target.value)} />
-						{can('attendance.correct') && (
-							<Button onClick={() => setCorrection({})}>
-								<Plus className="size-4" /> Add correction
-							</Button>
-						)}
-					</>
+					can('attendance.correct') && (
+						<Button onClick={() => setCorrection({})}>
+							<Plus className="size-4" /> Add correction
+						</Button>
+					)
 				}
 			/>
+
+			<Card className="mb-4 p-3">
+				<div className="flex flex-wrap items-center gap-2">
+					<div className="flex flex-wrap gap-1 rounded-xl bg-surface-2 p-1">
+						{PRESETS.map((p) => (
+							<button
+								key={p.key}
+								onClick={() => choose(p.key)}
+								className={cx('h-8 rounded-lg px-3 text-[13px] font-medium transition', preset === p.key ? 'bg-surface text-ink shadow-sm' : 'text-muted hover:text-ink')}
+							>
+								{p.label}
+							</button>
+						))}
+					</div>
+					<div className="flex items-center gap-2">
+						<label className="text-[12px] font-medium text-muted" htmlFor="att-from">From</label>
+						<input id="att-from" type="date" className="input h-9 w-auto" value={range.from} max={todayIso()} onChange={(e) => (setPreset('custom'), setCustom('from', e.target.value))} />
+						<label className="text-[12px] font-medium text-muted" htmlFor="att-to">To</label>
+						<input id="att-to" type="date" className="input h-9 w-auto" value={range.to} max={todayIso()} onChange={(e) => (setPreset('custom'), setCustom('to', e.target.value))} />
+					</div>
+					<div className="ml-auto flex items-center gap-1.5 text-[13px] text-muted">
+						<CalendarRange className="size-4" /> {rangeLabel}
+					</div>
+				</div>
+			</Card>
+
+			{reg.data && (
+				<div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+					<Stat label="Attendance rate" value={rate == null ? '—' : `${rate}%`} sub={`${attended} of ${tot.workdays} working days`} tone={rate == null ? '' : rate >= 90 ? 'text-in' : rate >= 75 ? 'text-warn' : 'text-out'} />
+					<Stat label={isRange ? 'Present days' : 'Present'} value={tot.present} sub={tot.incomplete ? `+${tot.incomplete} in progress / short` : undefined} />
+					<Stat label={isRange ? 'Absent days' : 'Absent'} value={tot.absent} tone={tot.absent ? 'text-out' : ''} />
+					<Stat label="Late arrivals" value={tot.late} tone={tot.late ? 'text-warn' : ''} />
+					<Stat label={isRange ? 'Leave days' : 'On leave'} value={tot.leave} />
+					<Stat label="Hours worked" value={hm(tot.worked)} sub={attended ? `avg ${hm(Math.round(tot.worked / attended))} per day` : undefined} />
+				</div>
+			)}
+
 			<div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-				<Tabs value={tab} onChange={setTab} items={[{ value: 'register', label: 'Register' }, { value: 'ledger', label: 'Punch ledger' }]} />
+				<Tabs
+					value={tab}
+					onChange={setTab}
+					items={[...(isRange ? [{ value: 'summary' as const, label: 'Employee summary' }] : []), { value: 'register' as const, label: isRange ? 'Day-wise register' : 'Register' }, { value: 'ledger' as const, label: 'Punch ledger' }]}
+				/>
 				{tab === 'register' && (
 					<Tabs
 						value={filter}
 						onChange={setFilter}
 						items={[
-							{ value: 'ALL', label: 'All', count: reg.data?.rows.length },
+							{ value: 'ALL', label: 'All', count: visible.length },
 							{ value: 'PRESENT', label: 'Present', count: counts('PRESENT') },
 							{ value: 'INCOMPLETE', label: 'In progress / short', count: counts('INCOMPLETE') },
 							{ value: 'ABSENT', label: 'Absent', count: counts('ABSENT') },
@@ -103,22 +248,61 @@ export default function AttendancePage() {
 				)}
 			</div>
 
-			{tab === 'register' && (
+			{reg.error && <div className="mb-4"><ErrorNote message={reg.error} /></div>}
+
+			{tab === 'summary' && isRange && (
 				<Card className="overflow-hidden">
-					{reg.error && <div className="p-5"><ErrorNote message={reg.error} /></div>}
 					{reg.loading && !reg.data ? (
 						<Loading />
-					) : rows.length === 0 ? (
-						<Empty icon={<CalendarCheck2 className="size-5" />} title="Nothing to show" description="No employees match this filter for the selected date." />
+					) : !reg.data?.summary.length ? (
+						<Empty icon={<CalendarCheck2 className="size-5" />} title="No employees" description="Onboard employees to see their attendance here." />
 					) : (
 						<div className="overflow-x-auto">
 							<table className="table-pro">
 								<thead>
-									<tr><th>Employee</th><th>Department</th><th>Location</th><th>Shift</th><th>In</th><th>Out</th><th>Worked</th><th>Status</th>{can('attendance.correct') && <th />}</tr>
+									<tr><th>Employee</th><th>Department</th><th className="text-right">Working days</th><th className="text-right">Present</th><th className="text-right">Short</th><th className="text-right">Absent</th><th className="text-right">Late</th><th className="text-right">Leave</th><th className="text-right">Hours</th><th>Attendance</th></tr>
+								</thead>
+								<tbody>
+									{reg.data.summary.map((s) => (
+										<tr key={s.employeeId}>
+											<td>
+												<div className="font-medium">{s.name}</div>
+												<div className="num text-[12px] text-muted">{s.employeeCode} · {s.location}</div>
+											</td>
+											<td>{s.department}</td>
+											<td className="num text-right">{s.workdays}</td>
+											<td className="num text-right text-in">{s.present}</td>
+											<td className="num text-right">{s.incomplete || '—'}</td>
+											<td className={cx('num text-right', s.absent && 'text-out')}>{s.absent || '—'}</td>
+											<td className={cx('num text-right', s.late && 'text-warn')}>{s.late || '—'}</td>
+											<td className="num text-right">{s.leave || '—'}</td>
+											<td className="num whitespace-nowrap text-right">{s.workedMinutes ? hm(s.workedMinutes) : '—'}</td>
+											<td><Rate v={s.workdays ? Math.round(((s.present + s.incomplete) / s.workdays) * 100) : null} /></td>
+										</tr>
+									))}
+								</tbody>
+							</table>
+						</div>
+					)}
+				</Card>
+			)}
+
+			{tab === 'register' && (
+				<Card className="overflow-hidden">
+					{reg.loading && !reg.data ? (
+						<Loading />
+					) : rows.length === 0 ? (
+						<Empty icon={<CalendarCheck2 className="size-5" />} title="Nothing to show" description="No records match this filter for the selected period." />
+					) : (
+						<div className="overflow-x-auto">
+							<table className="table-pro">
+								<thead>
+									<tr>{isRange && <th>Date</th>}<th>Employee</th><th>Department</th><th>Location</th><th>Shift</th><th>In</th><th>Out</th><th>Worked</th><th>Status</th>{can('attendance.correct') && <th />}</tr>
 								</thead>
 								<tbody>
 									{rows.map((r) => (
-										<tr key={r.employeeId}>
+										<tr key={`${r.employeeId}|${r.date}`}>
+											{isRange && <td className="num whitespace-nowrap text-[13px]">{fmtDate(r.date, { weekday: 'short', day: 'numeric', month: 'short' })}</td>}
 											<td>
 												<div className="font-medium">{r.name}</div>
 												<div className="num text-[12px] text-muted">{r.employeeCode}</div>
@@ -131,11 +315,11 @@ export default function AttendancePage() {
 												{r.isLate && <Badge tone="warn" className="ml-2">+{r.lateMinutes}m</Badge>}
 											</td>
 											<td className="num">{fmtTime(r.lastOut, tz)}</td>
-											<td className="num">{r.workedMinutes ? hm(r.workedMinutes) : '—'}</td>
+											<td className="num whitespace-nowrap">{r.workedMinutes ? hm(r.workedMinutes) : '—'}</td>
 											<td><StatusBadge status={r.status} /></td>
 											{can('attendance.correct') && (
 												<td className="text-right">
-													<button className="btn btn-ghost btn-sm" onClick={() => setCorrection({ employeeId: r.employeeId })}>Correct</button>
+													<button className="btn btn-ghost btn-sm" onClick={() => setCorrection({ employeeId: r.employeeId, date: r.date })}>Correct</button>
 												</td>
 											)}
 										</tr>
@@ -152,7 +336,7 @@ export default function AttendancePage() {
 					{!events.data ? (
 						<Loading />
 					) : events.data.length === 0 ? (
-						<Empty title="No punches on this date" />
+						<Empty title="No punches in this period" />
 					) : (
 						<div className="overflow-x-auto">
 							<table className="table-pro">
@@ -162,7 +346,7 @@ export default function AttendancePage() {
 								<tbody>
 									{events.data.map((e) => (
 										<tr key={e.id} className={cx(e.voidsEventId && 'opacity-70')}>
-											<td className="num">{fmtTime(e.effectiveTime, tz)}</td>
+											<td className="num whitespace-nowrap">{isRange ? fmtDateTime(e.effectiveTime, tz) : fmtTime(e.effectiveTime, tz)}</td>
 											<td>
 												<div className="font-medium">{e.employee.firstName} {e.employee.lastName ?? ''}</div>
 												<div className="num text-[12px] text-muted">{e.employee.employeeCode}</div>
@@ -204,7 +388,7 @@ export default function AttendancePage() {
 				</Card>
 			)}
 
-			{correction && <CorrectionModal date={date} employeeId={correction.employeeId} onClose={() => setCorrection(null)} onDone={() => (setCorrection(null), reg.reload(), events.reload(), toast('ok', 'Correction recorded'))} />}
+			{correction && <CorrectionModal date={correction.date ?? range.to} employeeId={correction.employeeId} onClose={() => setCorrection(null)} onDone={() => (setCorrection(null), reg.reload(), events.reload(), toast('ok', 'Correction recorded'))} />}
 			{voiding && <VoidModal ev={voiding} onClose={() => setVoiding(null)} onDone={() => (setVoiding(null), reg.reload(), events.reload(), toast('ok', 'Punch voided; history kept'))} />}
 		</>
 	);

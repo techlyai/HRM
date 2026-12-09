@@ -18,6 +18,7 @@
     "start:api": "npm run start -w apps/api",
     "start:web": "npm run start -w apps/web",
     "start": "concurrently -k -n api,web -c cyan,magenta \"npm run start:api\" \"npm run start:web\"",
+    "demo": "npm run build -w apps/api && npm run demo:seed -w apps/api -- --reset",
     "local": "npm run build && npm start"
   },
   "devDependencies": {
