@@ -13,3 +13,4 @@ apps/api/storage/
 next-env.d.ts
 tsconfig.tsbuildinfo
 apps/api/storage-test/
+apps/web/public/models/

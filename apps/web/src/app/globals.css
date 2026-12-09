@@ -1,0 +1,223 @@
+@import 'tailwindcss';
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/*
+ * Design tokens. Warm neutrals, one ink accent, semantic colours used sparingly.
+ * Light and dark themes share names so components never branch on theme.
+ */
+:root {
+	--bg: #f7f6f3;
+	--surface: #ffffff;
+	--surface-2: #f2f1ed;
+	--line: #e6e3dc;
+	--line-strong: #d6d2c8;
+	--ink: #17161a;
+	--ink-2: #45434b;
+	--muted: #7a766f;
+	--accent: #1f3a2e;
+	--accent-ink: #f5f3ee;
+	--accent-soft: #e5ece7;
+	--gold: #a1793c;
+	--in: #1e7a52;
+	--in-soft: #e3f1e9;
+	--out: #9a3b2e;
+	--out-soft: #f6e6e2;
+	--warn: #a86812;
+	--warn-soft: #f7ecd9;
+	--info: #2d4f7c;
+	--info-soft: #e4ebf5;
+	--ring: rgba(31, 58, 46, 0.25);
+	--shadow: 0 1px 2px rgba(23, 22, 26, 0.04), 0 8px 24px -12px rgba(23, 22, 26, 0.1);
+}
+
+.dark {
+	--bg: #0d0d0f;
+	--surface: #151517;
+	--surface-2: #1c1c1f;
+	--line: #29292d;
+	--line-strong: #37373c;
+	--ink: #eeece8;
+	--ink-2: #c3c0b9;
+	--muted: #8d8a84;
+	--accent: #cfe3d6;
+	--accent-ink: #10201a;
+	--accent-soft: #1d2a24;
+	--gold: #cfa564;
+	--in: #5fc792;
+	--in-soft: #15291f;
+	--out: #f08c79;
+	--out-soft: #2e1a16;
+	--warn: #e5a94c;
+	--warn-soft: #2d2315;
+	--info: #8db3e6;
+	--info-soft: #18222f;
+	--ring: rgba(207, 227, 214, 0.25);
+	--shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 8px 24px -12px rgba(0, 0, 0, 0.6);
+}
+
+@theme inline {
+	--color-bg: var(--bg);
+	--color-surface: var(--surface);
+	--color-surface-2: var(--surface-2);
+	--color-line: var(--line);
+	--color-line-strong: var(--line-strong);
+	--color-ink: var(--ink);
+	--color-ink-2: var(--ink-2);
+	--color-muted: var(--muted);
+	--color-accent: var(--accent);
+	--color-accent-ink: var(--accent-ink);
+	--color-accent-soft: var(--accent-soft);
+	--color-gold: var(--gold);
+	--color-in: var(--in);
+	--color-in-soft: var(--in-soft);
+	--color-out: var(--out);
+	--color-out-soft: var(--out-soft);
+	--color-warn: var(--warn);
+	--color-warn-soft: var(--warn-soft);
+	--color-info: var(--info);
+	--color-info-soft: var(--info-soft);
+	--font-sans: var(--font-geist), ui-sans-serif, system-ui, sans-serif;
+	--font-mono: var(--font-geist-mono), ui-monospace, monospace;
+	--font-display: var(--font-serif), ui-serif, Georgia, serif;
+	--shadow-soft: var(--shadow);
+}
+
+@layer base {
+	html {
+		background: var(--bg);
+		color: var(--ink);
+		-webkit-font-smoothing: antialiased;
+		text-rendering: optimizeLegibility;
+		font-feature-settings: 'ss01', 'cv11';
+	}
+	body {
+		min-height: 100dvh;
+	}
+	::selection {
+		background: var(--accent-soft);
+	}
+	:focus-visible {
+		outline: 2px solid var(--ring);
+		outline-offset: 2px;
+	}
+	input,
+	select,
+	textarea {
+		color-scheme: light;
+	}
+	.dark input,
+	.dark select,
+	.dark textarea {
+		color-scheme: dark;
+	}
+}
+
+@layer components {
+	.card {
+		@apply rounded-2xl border border-line bg-surface shadow-soft;
+	}
+	.label {
+		@apply mb-1.5 block text-[12.5px] font-medium tracking-[0.01em] text-ink-2;
+	}
+	.input {
+		@apply h-10 w-full rounded-lg border border-line bg-surface px-3 text-[14px] text-ink placeholder:text-muted/70 outline-none transition focus:border-line-strong focus:ring-4 focus:ring-[var(--ring)] disabled:opacity-60;
+	}
+	textarea.input {
+		@apply h-auto min-h-24 py-2.5;
+	}
+	.btn {
+		@apply inline-flex h-10 items-center justify-center gap-2 rounded-lg px-4 text-[13.5px] font-medium tracking-[0.005em] whitespace-nowrap transition select-none disabled:pointer-events-none disabled:opacity-50;
+	}
+	.btn-primary {
+		@apply bg-accent text-accent-ink hover:opacity-90 active:scale-[0.985];
+	}
+	.btn-secondary {
+		@apply border border-line bg-surface text-ink hover:bg-surface-2;
+	}
+	.btn-ghost {
+		@apply text-ink-2 hover:bg-surface-2 hover:text-ink;
+	}
+	.btn-danger {
+		@apply bg-out text-white hover:opacity-90 dark:text-[#1a0d0a];
+	}
+	.btn-sm {
+		@apply h-8 rounded-md px-3 text-[12.5px];
+	}
+	.eyebrow {
+		@apply text-[11px] font-medium tracking-[0.14em] text-muted uppercase;
+	}
+	.table-pro {
+		@apply w-full border-separate border-spacing-0 text-[13.5px];
+	}
+	.table-pro thead th {
+		@apply sticky top-0 z-[1] border-b border-line bg-surface px-4 py-2.5 text-left text-[11.5px] font-medium tracking-[0.06em] whitespace-nowrap text-muted uppercase;
+	}
+	.table-pro tbody td {
+		@apply border-b border-line px-4 py-3 align-middle text-ink;
+	}
+	.table-pro tbody tr:last-child td {
+		@apply border-b-0;
+	}
+	.table-pro tbody tr {
+		@apply transition-colors hover:bg-surface-2/60;
+	}
+	.num {
+		@apply font-mono tabular-nums;
+	}
+}
+
+@keyframes rise {
+	from {
+		opacity: 0;
+		transform: translateY(6px);
+	}
+	to {
+		opacity: 1;
+		transform: none;
+	}
+}
+.rise {
+	animation: rise 0.42s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+@keyframes pulse-ring {
+	0% {
+		box-shadow: 0 0 0 0 color-mix(in srgb, var(--in) 45%, transparent);
+	}
+	100% {
+		box-shadow: 0 0 0 14px transparent;
+	}
+}
+.pulse-ring {
+	animation: pulse-ring 1.8s ease-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+	.rise,
+	.pulse-ring {
+		animation: none;
+	}
+}
+
+@media print {
+	.no-print {
+		display: none !important;
+	}
+	body,
+	html {
+		background: #fff !important;
+		color: #000 !important;
+	}
+	.card {
+		box-shadow: none !important;
+		border-color: #ddd !important;
+	}
+	.print-full {
+		max-height: none !important;
+		overflow: visible !important;
+	}
+}
+
+.leaflet-container {
+	font-family: inherit;
+	border-radius: 14px;
+}
