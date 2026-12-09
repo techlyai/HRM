@@ -1,0 +1,546 @@
+// Multi-tenant HRMS schema.
+// Every business-owned row carries tenantId; all queries are scoped by the tenant in the session.
+// Attendance events are append-only: corrections create new rows, nothing is deleted.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  SUPER_ADMIN
+  ADMIN
+  EMPLOYEE
+}
+
+enum EmploymentType {
+  FULL_TIME
+  PART_TIME
+  CONTRACT
+  INTERN
+  CONSULTANT
+}
+
+enum EmployeeStatus {
+  ACTIVE
+  ON_NOTICE
+  INACTIVE
+}
+
+enum PunchType {
+  IN
+  OUT
+}
+
+enum PunchSource {
+  PORTAL
+  MISSED_PUNCH
+  ADMIN_CORRECTION
+}
+
+enum DayStatus {
+  PRESENT
+  INCOMPLETE
+  ABSENT
+  ON_LEAVE
+  HOLIDAY
+  WEEKLY_OFF
+}
+
+enum RequestType {
+  LEAVE
+  PERMISSION
+  MISSED_PUNCH
+}
+
+enum RequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+enum Channel {
+  WHATSAPP
+  EMAIL
+}
+
+enum MessageStatus {
+  QUEUED
+  SENDING
+  SENT
+  DELIVERED
+  READ
+  FAILED
+}
+
+model Tenant {
+  id                 String   @id @default(uuid())
+  name               String
+  slug               String   @unique
+  timezone           String   @default("Asia/Kolkata")
+  employeeCodePrefix String   @default("EMP")
+  // Monotonic counter for employee codes. Only ever incremented inside a transaction, never reused.
+  employeeCodeSeq    Int      @default(0)
+  // Typed module/policy configuration (see src/settings/settings.schema.ts)
+  settings           Json     @default("{}")
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  users         User[]
+  employees     Employee[]
+  departments   Department[]
+  designations  Designation[]
+  locations     OfficeLocation[]
+  shifts        Shift[]
+  holidays      Holiday[]
+  leaveTypes    LeaveType[]
+  attendance    AttendanceEvent[]
+  days          AttendanceDay[]
+  requests      EmployeeRequest[]
+  messages      OutboundMessage[]
+  templates     NotificationTemplate[]
+  notifications Notification[]
+  auditLogs     AuditLog[]
+  tokens        AttendanceToken[]
+}
+
+model User {
+  id           String    @id @default(uuid())
+  tenantId     String
+  tenant       Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  email        String
+  name         String
+  passwordHash String
+  role         UserRole
+  isActive     Boolean   @default(true)
+  // Optional link between an admin login and an employee record (e.g. a manager who is also staff)
+  employeeId   String?   @unique
+  employee     Employee? @relation("UserEmployee", fields: [employeeId], references: [id])
+  lastLoginAt  DateTime?
+  // Bumped on password change / revoke to invalidate existing sessions
+  tokenVersion Int       @default(0)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  permissions UserPermission[]
+
+  @@unique([tenantId, email])
+  @@index([tenantId, role])
+}
+
+model UserPermission {
+  id         String   @id @default(uuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  permission String
+  grantedBy  String
+  createdAt  DateTime @default(now())
+
+  @@unique([userId, permission])
+}
+
+model Department {
+  id        String     @id @default(uuid())
+  tenantId  String
+  tenant    Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  name      String
+  createdAt DateTime   @default(now())
+  employees Employee[]
+
+  @@unique([tenantId, name])
+}
+
+model Designation {
+  id        String     @id @default(uuid())
+  tenantId  String
+  tenant    Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  name      String
+  createdAt DateTime   @default(now())
+  employees Employee[]
+
+  @@unique([tenantId, name])
+}
+
+model OfficeLocation {
+  id                String   @id @default(uuid())
+  tenantId          String
+  tenant            Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  name              String
+  address           String?
+  latitude          Float
+  longitude         Float
+  radiusMeters      Int      @default(150)
+  // Readings with worse (larger) accuracy than this are rejected
+  maxAccuracyMeters Int      @default(100)
+  // Optional comma separated list of office public IPs / CIDR prefixes that raise confidence
+  trustedIps        String?
+  isActive          Boolean  @default(true)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  employees Employee[]
+  events    AttendanceEvent[]
+
+  @@unique([tenantId, name])
+}
+
+model Shift {
+  id            String   @id @default(uuid())
+  tenantId      String
+  tenant        Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  name          String
+  // Local wall-clock times in the tenant timezone, "HH:mm"
+  startTime     String
+  endTime       String
+  graceMinutes  Int      @default(10)
+  // ISO weekdays 1 = Monday ... 7 = Sunday
+  workDays      Int[]    @default([1, 2, 3, 4, 5, 6])
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  employees Employee[]
+
+  @@unique([tenantId, name])
+}
+
+model Holiday {
+  id        String   @id @default(uuid())
+  tenantId  String
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  name      String
+  date      DateTime @db.Date
+  optional  Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@unique([tenantId, date, name])
+}
+
+model LeaveType {
+  id          String   @id @default(uuid())
+  tenantId    String
+  tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  name        String
+  code        String
+  annualQuota Float    @default(12)
+  paid        Boolean  @default(true)
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+
+  requests EmployeeRequest[]
+
+  @@unique([tenantId, code])
+}
+
+model Employee {
+  id                 String         @id @default(uuid())
+  tenantId           String
+  tenant             Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  employeeCode       String
+  // Identity
+  aadhaarName        String
+  aadhaarLast4       String?
+  aadhaarEncrypted   String?
+  aadhaarHash        String?
+  firstName          String
+  lastName           String?
+  dateOfBirth        DateTime?      @db.Date
+  gender             String?
+  // Contact
+  phone              String
+  email              String?
+  addressLine        String?
+  city               String?
+  state              String?
+  postalCode         String?
+  // Employment
+  departmentId       String?
+  department         Department?    @relation(fields: [departmentId], references: [id])
+  designationId      String?
+  designation        Designation?   @relation(fields: [designationId], references: [id])
+  joiningDate        DateTime       @db.Date
+  reportingManagerId String?
+  reportingManager   Employee?      @relation("Reports", fields: [reportingManagerId], references: [id])
+  reports            Employee[]     @relation("Reports")
+  shiftId            String?
+  shift              Shift?         @relation(fields: [shiftId], references: [id])
+  officeLocationId   String?
+  officeLocation     OfficeLocation? @relation(fields: [officeLocationId], references: [id])
+  employmentType     EmploymentType @default(FULL_TIME)
+  status             EmployeeStatus @default(ACTIVE)
+  // Employee portal credential (employee code + password)
+  portalPasswordHash String?
+  portalTokenVersion Int            @default(0)
+  // Face verification (opt-in, with consent)
+  faceConsentAt      DateTime?
+  createdById        String
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
+
+  user          User?               @relation("UserEmployee")
+  documents     EmployeeDocument[]
+  events        AttendanceEvent[]
+  days          AttendanceDay[]
+  requests      EmployeeRequest[]
+  faceProfile   FaceProfile?
+  faceLogs      FaceVerificationLog[]
+  notifications Notification[]
+  tokens        AttendanceToken[]
+
+  @@unique([tenantId, employeeCode])
+  @@unique([tenantId, phone])
+  @@index([tenantId, status])
+  @@index([tenantId, departmentId])
+}
+
+model EmployeeDocument {
+  id           String   @id @default(uuid())
+  tenantId     String
+  employeeId   String
+  employee     Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  docType      String
+  originalName String
+  mimeType     String
+  sizeBytes    Int
+  storageKey   String   @unique
+  sha256       String
+  ocrText      String?
+  uploadedById String
+  createdAt    DateTime @default(now())
+
+  @@index([tenantId, employeeId])
+}
+
+// One-time attendance link sent over WhatsApp. Only the SHA-256 of the token is stored.
+model AttendanceToken {
+  id         String    @id @default(uuid())
+  tenantId   String
+  tenant     Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  employeeId String
+  employee   Employee  @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  tokenHash  String    @unique
+  expiresAt  DateTime
+  usedAt     DateTime?
+  failedTries Int      @default(0)
+  createdAt  DateTime  @default(now())
+
+  @@index([employeeId, createdAt])
+}
+
+// Append-only ledger of every punch attempt, accepted or rejected.
+model AttendanceEvent {
+  id               String          @id @default(uuid())
+  tenantId         String
+  tenant           Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  employeeId       String
+  employee         Employee        @relation(fields: [employeeId], references: [id])
+  type             PunchType
+  source           PunchSource     @default(PORTAL)
+  serverTime       DateTime        @default(now())
+  // The time the punch counts for (equal to serverTime for live punches; requested time for approved missed punches)
+  effectiveTime    DateTime
+  workDate         DateTime        @db.Date
+  accepted         Boolean
+  rejectReason     String?
+  latitude         Float?
+  longitude        Float?
+  accuracyMeters   Float?
+  distanceMeters   Float?
+  officeLocationId String?
+  officeLocation   OfficeLocation? @relation(fields: [officeLocationId], references: [id])
+  // 0-100 verification confidence and the signals that produced it
+  confidence       Int             @default(0)
+  riskFlags        Json            @default("[]")
+  faceVerified     Boolean         @default(false)
+  ip               String?
+  userAgent        String?
+  deviceId         String?
+  // Client nonce: replayed submissions collide on this unique key
+  requestNonce     String?         @unique
+  requestId        String?
+  // Set on ADMIN_CORRECTION rows that cancel an earlier event (history is kept, the earlier row is ignored)
+  voidsEventId     String?
+  actorUserId      String?
+  note             String?
+  createdAt        DateTime        @default(now())
+
+  @@index([tenantId, workDate])
+  @@index([employeeId, workDate])
+}
+
+// Derived per-day summary, recomputed from accepted events.
+model AttendanceDay {
+  id            String    @id @default(uuid())
+  tenantId      String
+  tenant        Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  employeeId    String
+  employee      Employee  @relation(fields: [employeeId], references: [id])
+  workDate      DateTime  @db.Date
+  firstIn       DateTime?
+  lastOut       DateTime?
+  workedMinutes Int       @default(0)
+  isLate        Boolean   @default(false)
+  lateMinutes   Int       @default(0)
+  status        DayStatus @default(INCOMPLETE)
+  updatedAt     DateTime  @updatedAt
+
+  @@unique([employeeId, workDate])
+  @@index([tenantId, workDate])
+}
+
+model EmployeeRequest {
+  id           String        @id @default(uuid())
+  tenantId     String
+  tenant       Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  employeeId   String
+  employee     Employee      @relation(fields: [employeeId], references: [id])
+  type         RequestType
+  status       RequestStatus @default(PENDING)
+  leaveTypeId  String?
+  leaveType    LeaveType?    @relation(fields: [leaveTypeId], references: [id])
+  fromDate     DateTime      @db.Date
+  toDate       DateTime      @db.Date
+  // Permission: "HH:mm" window. Missed punch: requested punch time.
+  fromTime     String?
+  toTime       String?
+  punchType    PunchType?
+  days         Float?
+  minutes      Int?
+  reason       String?
+  // Admin-configured extra form fields
+  extraFields  Json          @default("{}")
+  // Index into the configured approval steps
+  currentStep  Int           @default(0)
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  actions RequestAction[]
+
+  @@index([tenantId, status, type])
+  @@index([employeeId, type, fromDate])
+}
+
+model RequestAction {
+  id          String          @id @default(uuid())
+  requestId   String
+  request     EmployeeRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  step        Int
+  action      String
+  actorUserId String?
+  note        String?
+  createdAt   DateTime        @default(now())
+}
+
+model FaceProfile {
+  id                 String   @id @default(uuid())
+  tenantId           String
+  employeeId         String   @unique
+  employee           Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  // AES-256-GCM encrypted face template (descriptor vector); raw images are never stored
+  templateEncrypted  String
+  provider           String
+  enrolledAt         DateTime @default(now())
+  retentionUntil     DateTime
+}
+
+model FaceVerificationLog {
+  id             String   @id @default(uuid())
+  tenantId       String
+  employeeId     String
+  employee       Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  purpose        String
+  success        Boolean
+  livenessPassed Boolean
+  distance       Float?
+  reason         String?
+  provider       String
+  createdAt      DateTime @default(now())
+
+  @@index([tenantId, createdAt])
+}
+
+model NotificationTemplate {
+  id                String   @id @default(uuid())
+  tenantId          String
+  tenant            Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  key               String
+  channel           Channel
+  subject           String?
+  body              String
+  // Approved WhatsApp template name + language, used by the Cloud API driver
+  waTemplateName    String?
+  waLanguage        String?  @default("en")
+  isActive          Boolean  @default(true)
+  updatedAt         DateTime @updatedAt
+
+  @@unique([tenantId, key, channel])
+}
+
+// Outbound queue + delivery log. Processed by the background worker with retries.
+model OutboundMessage {
+  id                String        @id @default(uuid())
+  tenantId          String
+  tenant            Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  channel           Channel
+  templateKey       String
+  recipient         String
+  employeeId        String?
+  subject           String?
+  body              String
+  variables         Json          @default("{}")
+  status            MessageStatus @default(QUEUED)
+  attempts          Int           @default(0)
+  maxAttempts       Int           @default(4)
+  scheduledFor      DateTime      @default(now())
+  nextAttemptAt     DateTime      @default(now())
+  lastError         String?
+  provider          String?
+  providerMessageId String?       @unique
+  dedupeKey         String?       @unique
+  sentAt            DateTime?
+  deliveredAt       DateTime?
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+
+  @@index([status, nextAttemptAt])
+  @@index([tenantId, createdAt])
+}
+
+model Notification {
+  id         String    @id @default(uuid())
+  tenantId   String
+  tenant     Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  employeeId String?
+  employee   Employee? @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  userId     String?
+  title      String
+  body       String
+  link       String?
+  readAt     DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([tenantId, employeeId, createdAt])
+  @@index([tenantId, userId, createdAt])
+}
+
+model AuditLog {
+  id          String   @id @default(uuid())
+  tenantId    String
+  tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  actorUserId String?
+  actorLabel  String
+  action      String
+  entity      String
+  entityId    String?
+  before      Json?
+  after       Json?
+  ip          String?
+  createdAt   DateTime @default(now())
+
+  @@index([tenantId, createdAt])
+  @@index([tenantId, entity, entityId])
+}
