@@ -16,6 +16,9 @@ export async function createApp() {
 
 export async function resetDb(app: INestApplication) {
 	const prisma = app.get(PrismaService);
+	// Hard stop: never truncate anything but a *_test database.
+	const [{ db }] = await prisma.$queryRaw<{ db: string }[]>`SELECT current_database() AS db`;
+	if (!db.endsWith('_test')) throw new Error(`Refusing to reset database "${db}": tests must run against a *_test database`);
 	const tables = await prisma.$queryRaw<{ tablename: string }[]>`
 		SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename <> '_prisma_migrations'`;
 	await prisma.$executeRawUnsafe(`TRUNCATE ${tables.map((t) => `"${t.tablename}"`).join(', ')} CASCADE`);
