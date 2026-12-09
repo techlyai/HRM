@@ -1,12 +1,12 @@
 'use client';
 
-import { Bell, LogOut } from 'lucide-react';
+import { Bell, History, Home, LayoutGrid, LogOut, PlaneTakeoff, UserRound } from 'lucide-react';
 import Link from 'next/link';
 import { useParams, usePathname, useRouter } from 'next/navigation';
 import { FormEvent, ReactNode, useCallback, useEffect, useState } from 'react';
 import { PortalCtx, PortalMe } from '@/components/portal-context';
 import { Logo, ThemeToggle } from '@/components/theme';
-import { Button, ErrorNote, Field, Loading } from '@/components/ui';
+import { Button, cx, ErrorNote, Field, Loading } from '@/components/ui';
 import { api, ApiError, errorText } from '@/lib/api';
 
 export default function PortalLayout({ children }: { children: ReactNode }) {
@@ -42,15 +42,32 @@ export default function PortalLayout({ children }: { children: ReactNode }) {
 		setState('login');
 	}
 
+	const wide = pathname === base;
+	const nav = [
+		{ href: base, label: 'Home', icon: Home, on: true },
+		{ href: `${base}/view`, label: 'View', icon: LayoutGrid, on: true },
+		{ href: `${base}/view/leave`, label: 'Leave', icon: PlaneTakeoff, on: me.modules.leave.enabled },
+		{ href: `${base}/view/history`, label: 'History', icon: History, on: me.modules.attendanceHistory.enabled },
+		{ href: `${base}/view/profile`, label: 'Profile', icon: UserRound, on: me.modules.profile.enabled },
+	].filter((n) => n.on);
+	const active = (href: string) => (href === base ? pathname === base : href === `${base}/view` ? pathname === href : pathname.startsWith(href));
+
 	return (
 		<PortalCtx.Provider value={{ me, reload: load, base }}>
 			<div className="min-h-dvh bg-bg">
 				<header className="sticky top-0 z-20 border-b border-line bg-bg/85 backdrop-blur">
-					<div className="mx-auto flex h-14 max-w-lg items-center gap-2.5 px-4">
+					<div className={cx('mx-auto flex h-14 items-center gap-2.5 px-4', wide ? 'max-w-5xl' : 'max-w-lg')}>
 						<Link href={base} className="flex min-w-0 items-center gap-2.5">
 							<Logo size={26} />
 							<span className="truncate text-[14px] font-semibold">{me.tenant.name}</span>
 						</Link>
+						<nav className="ml-6 hidden items-center gap-1 lg:flex">
+							{nav.map((n) => (
+								<Link key={n.href} href={n.href} className={cx('rounded-lg px-3 py-1.5 text-[13px] font-medium transition', active(n.href) ? 'bg-accent-soft text-accent' : 'text-muted hover:text-ink')}>
+									{n.label}
+								</Link>
+							))}
+						</nav>
 						<div className="ml-auto flex items-center gap-0.5">
 							<ThemeToggle />
 							{me.modules.notifications.enabled && (
@@ -63,7 +80,19 @@ export default function PortalLayout({ children }: { children: ReactNode }) {
 						</div>
 					</div>
 				</header>
-				<main className="mx-auto max-w-lg px-4 pt-5 pb-16">{children}</main>
+				<main className={cx('mx-auto px-4 pt-5 pb-28 lg:pb-16', wide ? 'max-w-5xl' : 'max-w-lg')}>{children}</main>
+				<nav className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">
+					<div className="mx-auto flex max-w-lg">
+						{nav.map((n) => (
+							<Link key={n.href} href={n.href} className={cx('flex flex-1 flex-col items-center gap-1 py-2.5 text-[10.5px] font-medium transition', active(n.href) ? 'text-accent' : 'text-muted')}>
+								<span className={cx('grid h-7 w-12 place-items-center rounded-full transition', active(n.href) && 'bg-accent-soft')}>
+									<n.icon className="size-[18px]" strokeWidth={active(n.href) ? 2.2 : 1.8} />
+								</span>
+								{n.label}
+							</Link>
+						))}
+					</div>
+				</nav>
 			</div>
 		</PortalCtx.Provider>
 	);
