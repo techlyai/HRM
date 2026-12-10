@@ -1,13 +1,14 @@
 'use client';
 
-import { CalendarDays, CheckCircle2, ChevronRight, Clock, FileClock, History, LayoutGrid, LogIn, LogOut, MapPin, PlaneTakeoff, ScanFace, Timer, XCircle } from 'lucide-react';
+import { ArrowRight, Bell, CalendarDays, CheckCircle2, ChevronRight, Clock, LayoutGrid, LogIn, LogOut, MapPin, ScanFace, XCircle } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { FaceCapture } from '@/components/face-capture';
 import { usePortal } from '@/components/portal-context';
 import { Button, cx, Loading, useApiData } from '@/components/ui';
 import { api, errorText } from '@/lib/api';
-import { fmtDate, fmtTime, hm, initials } from '@/lib/format';
+import { fmtDate, fmtDateTime, fmtTime, hm } from '@/lib/format';
+import { requestTypes } from './_components/nav';
 
 interface Today {
 	today: string;
@@ -28,6 +29,14 @@ interface PunchResult {
 	type?: 'IN' | 'OUT';
 	workedMinutes?: number;
 }
+interface Monthly {
+	month: string;
+	days: { date: string; status: string; isLate: boolean; workedMinutes: number }[];
+	summary: { present: number; incomplete: number; absent: number; leave: number; holidays: number; weeklyOff: number; late: number; workedMinutes: number };
+}
+interface Balance { id: string; name: string; code: string; paid: boolean; quota: number; used: number; pending: number; available: number }
+interface Holiday { id: string; name: string; date: string; optional: boolean }
+interface Note { id: string; title: string; body: string; readAt: string | null; createdAt: string }
 
 function uuid() {
 	if (typeof crypto.randomUUID === 'function') return crypto.randomUUID();
@@ -49,35 +58,19 @@ function locate(): Promise<GeolocationPosition> {
 	});
 }
 
-interface Monthly {
-	month: string;
-	days: { date: string; status: string; isLate: boolean; workedMinutes: number }[];
-	summary: { present: number; incomplete: number; absent: number; leave: number; holidays: number; weeklyOff: number; late: number; workedMinutes: number };
-}
-interface Balance { id: string; name: string; code: string; paid: boolean; quota: number; used: number; pending: number; available: number }
-interface Holiday { id: string; name: string; date: string; optional: boolean }
-
-const DAY_TONE: Record<string, string> = {
-	PRESENT: 'bg-in',
-	INCOMPLETE: 'bg-warn',
-	ABSENT: 'bg-out',
-	ON_LEAVE: 'bg-info',
-	HOLIDAY: 'bg-gold',
-	WEEKLY_OFF: 'bg-line-strong',
-	UPCOMING: 'bg-surface-2 ring-1 ring-inset ring-line',
-	NOT_STARTED: 'bg-surface-2 ring-1 ring-inset ring-line',
-};
-
 const optional = <T,>(p: Promise<T>) => p.catch(() => null);
+const QUICK_TONE = ['bg-in-soft text-in', 'bg-info-soft text-info', 'bg-warn-soft text-warn', 'bg-accent-soft text-accent'];
 
 type Flow = { type: 'IN' | 'OUT'; stage: 'locating' | 'face' | 'sending' | 'result'; result?: PunchResult; error?: string; pos?: GeolocationPosition };
 
 export default function PortalHome() {
 	const { me, base } = usePortal();
+	const mods = me.modules;
 	const today = useApiData(() => api<Today>('/portal/attendance/today'), []);
-	const monthly = useApiData(() => (me.modules.monthlyAttendance.enabled ? optional(api<Monthly>('/portal/attendance/monthly')) : Promise.resolve(null)), []);
-	const balances = useApiData(() => (me.modules.leave.enabled ? optional(api<Balance[]>('/portal/leave/balances')) : Promise.resolve(null)), []);
-	const holidays = useApiData(() => (me.modules.holidayCalendar.enabled ? optional(api<Holiday[]>('/portal/holidays')) : Promise.resolve(null)), []);
+	const monthly = useApiData(() => (mods.monthlyAttendance.enabled ? optional(api<Monthly>('/portal/attendance/monthly')) : Promise.resolve(null)), []);
+	const balances = useApiData(() => (mods.leave.enabled ? optional(api<Balance[]>('/portal/leave/balances')) : Promise.resolve(null)), []);
+	const holidays = useApiData(() => (mods.holidayCalendar.enabled ? optional(api<Holiday[]>('/portal/holidays')) : Promise.resolve(null)), []);
+	const notes = useApiData(() => (mods.notifications.enabled ? optional(api<Note[]>('/portal/notifications')) : Promise.resolve(null)), []);
 	const [flow, setFlow] = useState<Flow | null>(null);
 	const [now, setNow] = useState(() => new Date());
 	useEffect(() => {
@@ -113,7 +106,7 @@ export default function PortalHome() {
 			return setFlow({ type, stage: 'result', error: (x as Error).message });
 		}
 		if (faceNeeded) {
-			if (!e.faceEnrolled) return setFlow({ type, stage: 'result', error: 'Face verification is required by your company. Enrol your face under VIEW → Profile first, or raise a missed punch request.' });
+			if (!e.faceEnrolled) return setFlow({ type, stage: 'result', error: 'Face verification is required by your company. Enrol your face under My profile first, or raise a missed punch request.' });
 			return setFlow({ type, stage: 'face', pos });
 		}
 		await send(type, pos);
@@ -122,12 +115,14 @@ export default function PortalHome() {
 	const t = today.data;
 	// Live worked time while checked in; the server total once checked out.
 	const worked = t ? (t.firstIn && !t.lastOut ? Math.max(t.workedMinutes, Math.floor((now.getTime() - new Date(t.firstIn).getTime()) / 60000)) : t.workedMinutes) : 0;
-	const shiftMinutes = e.shift ? (() => {
-		const [sh, sm] = e.shift.startTime.split(':').map(Number);
-		const [eh, em] = e.shift.endTime.split(':').map(Number);
-		const m = eh! * 60 + em! - (sh! * 60 + sm!);
-		return m > 0 ? m : m + 1440;
-	})() : 540;
+	const shiftMinutes = e.shift
+		? (() => {
+				const [sh, sm] = e.shift.startTime.split(':').map(Number);
+				const [eh, em] = e.shift.endTime.split(':').map(Number);
+				const m = eh! * 60 + em! - (sh! * 60 + sm!);
+				return m > 0 ? m : m + 1440;
+			})()
+		: 540;
 	const progress = Math.min(100, Math.round((worked / shiftMinutes) * 100));
 	const status = !t
 		? null
@@ -141,207 +136,206 @@ export default function PortalHome() {
 	const workdays = m ? m.summary.present + m.summary.incomplete + m.summary.absent : 0;
 	const rate = m && workdays ? Math.round(((m.summary.present + m.summary.incomplete) / workdays) * 100) : null;
 	const paidLeave = balances.data?.filter((b) => b.paid) ?? [];
-	const nextHoliday = holidays.data?.find((h) => h.date >= (t?.today ?? ''));
-	const daysTo = nextHoliday && t ? Math.round((Date.parse(nextHoliday.date) - Date.parse(t.today)) / 86_400_000) : null;
-
-	const quick = [
-		{ slug: 'leave', on: me.modules.leave.enabled, label: 'Apply leave', sub: 'Plan time off', icon: PlaneTakeoff, tone: 'from-[#e8f3ec] to-[#d5eadd] text-[#16855a]' },
-		{ slug: 'missed-punch', on: me.modules.missedPunch.enabled, label: 'Missed punch', sub: 'Fix IN / OUT', icon: FileClock, tone: 'from-[#fdf1e3] to-[#f8e2c6] text-[#a1793c]' },
-		{ slug: 'permission', on: me.modules.permission.enabled, label: 'Permission', sub: 'A few hours off', icon: Timer, tone: 'from-[#e9effb] to-[#d6e2f7] text-[#3a63b8]' },
-		{ slug: 'history', on: me.modules.attendanceHistory.enabled, label: 'History', sub: 'Daily punches', icon: History, tone: 'from-[#f3ecf8] to-[#e6d9f1] text-[#7a4fa3]' },
-	].filter((q) => q.on);
+	const upcoming = (holidays.data ?? []).filter((h) => h.date >= (t?.today ?? '')).slice(0, 3);
+	const quick = requestTypes(me, base);
+	const feed = (notes.data ?? []).slice(0, 4);
 
 	return (
-		<div className="rise grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:items-start">
-			{/* ---------- Left: identity, today, IN / OUT / VIEW ---------- */}
-			<div className="space-y-5">
-				<section className="relative overflow-hidden rounded-[26px] bg-gradient-to-br from-[#123527] via-[#1b4a36] to-[#2a6a4c] p-5 text-white shadow-xl shadow-[#123527]/20">
-					<div className="pointer-events-none absolute -top-16 -right-12 size-48 rounded-full bg-white/[0.06]" />
-					<div className="pointer-events-none absolute -bottom-20 -left-10 size-44 rounded-full bg-[#d4a95a]/10" />
-					<div className="relative flex items-start gap-3.5">
-						<span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-white/15 text-[16px] font-semibold ring-1 ring-white/20">{initials(e.name)}</span>
-						<div className="min-w-0 flex-1">
-							<div className="text-[12.5px] text-white/70">{greeting}</div>
-							<h1 className="truncate text-[21px] leading-tight font-semibold tracking-[-0.01em]">{e.name}</h1>
-							<div className="mt-0.5 truncate text-[12px] text-white/65">
-								<span className="num">{e.employeeCode}</span>
-								{e.designation && <> · {e.designation}</>}
-								{e.department && <> · {e.department}</>}
-							</div>
-						</div>
-					</div>
-					<div className="relative mt-5 flex items-end justify-between gap-3">
-						<div>
-							<div className="num text-[38px] leading-none font-medium tracking-[-0.03em]">{fmtTime(now, tz)}</div>
-							<div className="mt-1.5 text-[12.5px] text-white/70">{fmtDate(now, { weekday: 'long', day: 'numeric', month: 'long' }, tz)}</div>
-						</div>
-						{status && <span className={cx('rounded-full px-3 py-1 text-[11.5px] font-medium whitespace-nowrap', status.tone)}>{status.label}</span>}
-					</div>
-					{e.shift && (
-						<div className="relative mt-4 flex items-center gap-1.5 text-[12px] text-white/70">
-							<Clock className="size-3.5" /> {e.shift.name} shift · <span className="num">{e.shift.startTime}–{e.shift.endTime}</span>
-						</div>
-					)}
-				</section>
-
-				<section className="card p-4">
-					{!t ? (
-						<Loading />
-					) : (
-						<>
-							<div className="grid grid-cols-3 gap-2 text-center">
-								<Stat label="Check in" value={fmtTime(t.firstIn, t.timezone)} tone={t.isLate ? 'text-warn' : undefined} note={t.isLate ? 'Late' : undefined} />
-								<Stat label="Check out" value={fmtTime(t.lastOut, t.timezone)} />
-								<Stat label="Worked" value={worked ? hm(worked) : '—'} />
-							</div>
-							<div className="mt-4">
-								<div className="flex justify-between text-[11.5px] text-muted">
-									<span>Today’s progress</span>
-									<span className="num">{progress}% of {hm(shiftMinutes)}</span>
-								</div>
-								<div className="mt-1.5 h-2 overflow-hidden rounded-full bg-surface-2">
-									<div className="h-full rounded-full bg-gradient-to-r from-in to-[#3fbf86] transition-[width] duration-700" style={{ width: `${progress}%` }} />
-								</div>
-							</div>
-						</>
-					)}
-				</section>
-
-				{!e.officeLocation && <div className="rounded-xl bg-warn-soft px-4 py-3 text-[13px] text-warn">No office location is assigned to you yet. Ask your admin before marking attendance.</div>}
-
-				<section className="grid grid-cols-2 gap-3">
-					<PunchButton kind="IN" disabled={!t?.canPunchIn || !!flow} hint={t && !t.canPunchIn ? (t.lastOut ? 'Done for today' : 'Checked in') : 'Tap to check in'} onClick={() => start('IN')} />
-					<PunchButton kind="OUT" disabled={!t?.canPunchOut || !!flow} hint={t && !t.canPunchOut ? (t.lastOut ? 'Checked out' : 'Check in first') : 'Tap to check out'} onClick={() => start('OUT')} />
-					<Link href={`${base}/view`} className="col-span-2 flex h-[72px] items-center gap-4 rounded-[22px] bg-accent px-5 text-accent-ink shadow-lg shadow-accent/20 transition active:scale-[0.99]">
-						<span className="grid size-11 place-items-center rounded-2xl bg-white/10"><LayoutGrid className="size-5" strokeWidth={1.8} /></span>
-						<span className="flex-1">
-							<span className="block text-[20px] leading-none font-semibold tracking-[0.06em]">VIEW</span>
-							<span className="mt-1 block text-[11.5px] opacity-70">Leave, requests, history and more</span>
-						</span>
-						<ChevronRight className="size-5 opacity-70" />
-					</Link>
-				</section>
-
+		<div className="rise space-y-6">
+			{/* Greeting */}
+			<div className="flex flex-wrap items-end justify-between gap-2">
+				<div>
+					<p className="text-[13px] text-muted">{fmtDate(now, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }, tz)}</p>
+					<h1 className="mt-0.5 text-[24px] leading-tight font-semibold tracking-[-0.02em] lg:text-[28px]">
+						{greeting}, {e.name.split(' ')[0]}
+					</h1>
+				</div>
 				{e.officeLocation && (
-					<div className="flex items-center gap-2 px-1 text-[12px] text-muted">
-						<MapPin className="size-3.5 shrink-0" /> <span className="truncate">{e.officeLocation.name} · within {e.officeLocation.radiusMeters} m</span>
-						{faceNeeded && <span className="ml-auto flex shrink-0 items-center gap-1"><ScanFace className="size-3.5" /> Face check on</span>}
-					</div>
+					<span className="flex items-center gap-1.5 rounded-full border border-line bg-surface px-3 py-1 text-[12px] text-muted">
+						<MapPin className="size-3.5" /> {e.officeLocation.name}
+						{faceNeeded && <><span className="text-line-strong">·</span><ScanFace className="size-3.5" /> Face check</>}
+					</span>
 				)}
 			</div>
 
-			{/* ---------- Right: month, leave, holiday, shortcuts ---------- */}
-			<div className="space-y-5">
-				{m && (
-					<section className="card p-4">
-						<div className="flex items-center justify-between">
-							<div>
-								<div className="eyebrow">This month</div>
-								<div className="mt-0.5 text-[15px] font-semibold">{fmtDate(`${m.month}-01`, { month: 'long', year: 'numeric' })}</div>
-							</div>
-							{rate != null && (
-								<div className="text-right">
-									<div className="num text-[22px] leading-none font-semibold text-in">{rate}%</div>
-									<div className="text-[11px] text-muted">attendance</div>
+			<div className="grid gap-6 lg:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)] lg:items-start">
+				{/* ---------- Main column ---------- */}
+				<div className="space-y-6">
+					{/* Attendance widget: clock, today's figures, IN / OUT / VIEW */}
+					<section className="overflow-hidden rounded-[26px] border border-line bg-surface shadow-soft">
+						<div className="relative overflow-hidden bg-gradient-to-br from-[#123527] via-[#1b4a36] to-[#2a6a4c] p-5 text-white sm:p-6">
+							<div className="pointer-events-none absolute -top-16 -right-12 size-52 rounded-full bg-white/[0.06]" />
+							<div className="pointer-events-none absolute -bottom-24 left-1/3 size-52 rounded-full bg-[#d4a95a]/10" />
+							<div className="relative flex flex-wrap items-start justify-between gap-3">
+								<div>
+									<div className="text-[11px] font-semibold tracking-[0.12em] text-white/60 uppercase">Today’s attendance</div>
+									<div className="num mt-2 text-[44px] leading-none font-medium tracking-[-0.03em]">{fmtTime(now, tz)}</div>
+									{e.shift && (
+										<div className="mt-2 flex items-center gap-1.5 text-[12.5px] text-white/70">
+											<Clock className="size-3.5" /> {e.shift.name} · <span className="num">{e.shift.startTime}–{e.shift.endTime}</span>
+										</div>
+									)}
 								</div>
+								{status && <span className={cx('rounded-full px-3 py-1 text-[11.5px] font-medium whitespace-nowrap', status.tone)}>{status.label}</span>}
+							</div>
+							{t ? (
+								<>
+									<div className="relative mt-5 grid grid-cols-3 gap-2">
+										<HeroStat label="Check in" value={fmtTime(t.firstIn, t.timezone)} note={t.isLate ? 'Late' : undefined} />
+										<HeroStat label="Check out" value={fmtTime(t.lastOut, t.timezone)} />
+										<HeroStat label="Worked" value={worked ? hm(worked) : '—'} />
+									</div>
+									<div className="relative mt-4">
+										<div className="flex justify-between text-[11.5px] text-white/65">
+											<span>Shift progress</span>
+											<span className="num">{progress}% of {hm(shiftMinutes)}</span>
+										</div>
+										<div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-white/15">
+											<div className="h-full rounded-full bg-gradient-to-r from-[#7fe0b0] to-[#d4a95a] transition-[width] duration-700" style={{ width: `${progress}%` }} />
+										</div>
+									</div>
+								</>
+							) : (
+								<div className="relative mt-5 text-[13px] text-white/70">Loading today…</div>
 							)}
 						</div>
-						<div className="mt-4 grid grid-cols-4 gap-2">
-							<Tile label="Present" value={m.summary.present + m.summary.incomplete} className="bg-in-soft text-in" />
-							<Tile label="Absent" value={m.summary.absent} className="bg-out-soft text-out" />
-							<Tile label="Late" value={m.summary.late} className="bg-warn-soft text-warn" />
-							<Tile label="Leave" value={m.summary.leave} className="bg-info-soft text-info" />
+
+						<div className="space-y-3 p-4 sm:p-5">
+							{!e.officeLocation && <div className="rounded-xl bg-warn-soft px-4 py-3 text-[13px] text-warn">No office location is assigned to you yet. Ask your admin before marking attendance.</div>}
+							<div className="grid grid-cols-2 gap-3">
+								<PunchButton kind="IN" disabled={!t?.canPunchIn || !!flow} hint={t && !t.canPunchIn ? (t.lastOut ? 'Done for today' : 'Checked in') : 'Tap to check in'} onClick={() => start('IN')} />
+								<PunchButton kind="OUT" disabled={!t?.canPunchOut || !!flow} hint={t && !t.canPunchOut ? (t.lastOut ? 'Checked out' : 'Check in first') : 'Tap to check out'} onClick={() => start('OUT')} />
+							</div>
+							<Link href={`${base}/view`} className="flex h-16 items-center gap-4 rounded-[20px] bg-accent px-5 text-accent-ink shadow-lg shadow-accent/15 transition hover:brightness-110 active:scale-[0.99]">
+								<span className="grid size-10 place-items-center rounded-xl bg-white/10"><LayoutGrid className="size-5" strokeWidth={1.8} /></span>
+								<span className="flex-1">
+									<span className="block text-[18px] leading-none font-semibold tracking-[0.06em]">VIEW</span>
+									<span className="mt-1 block text-[11.5px] opacity-70">Leave, requests, history and more</span>
+								</span>
+								<ChevronRight className="size-5 opacity-70" />
+							</Link>
 						</div>
-						<div className="mt-4 grid grid-cols-7 gap-1.5">
-							{['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((d, i) => <div key={i} className="text-center text-[10.5px] text-muted">{d}</div>)}
-							{Array.from({ length: (new Date(`${m.month}-01T00:00:00Z`).getUTCDay() + 6) % 7 }).map((_, i) => <div key={`pad${i}`} />)}
-							{m.days.map((d) => (
-								<div
-									key={d.date}
-									title={`${fmtDate(d.date)} · ${d.status.replace('_', ' ').toLowerCase()}${d.isLate ? ' · late' : ''}`}
-									className={cx('relative grid aspect-square place-items-center rounded-lg lg:aspect-auto lg:h-9 text-[11px] font-medium', DAY_TONE[d.status] ?? 'bg-surface-2', ['PRESENT', 'ABSENT', 'ON_LEAVE', 'HOLIDAY', 'INCOMPLETE'].includes(d.status) ? 'text-white' : 'text-muted', d.date === t?.today && 'ring-2 ring-ink ring-offset-1 ring-offset-surface')}
-								>
-									{Number(d.date.slice(8))}
-									{d.isLate && <span className="absolute top-0.5 right-0.5 size-1.5 rounded-full bg-gold ring-1 ring-white" />}
+					</section>
+
+					{quick.length > 0 && (
+						<section>
+							<SectionTitle title="Quick actions" />
+							<div className="grid grid-cols-3 gap-3">
+								{quick.map((q, i) => (
+									<Link key={q.href} href={`${q.href}?new=1`} className="card flex flex-col items-center gap-2.5 px-2 py-4 text-center transition hover:-translate-y-0.5 hover:shadow-md active:scale-[0.98] sm:flex-row sm:px-4 sm:text-left">
+										<span className={cx('grid size-11 shrink-0 place-items-center rounded-xl', QUICK_TONE[i % QUICK_TONE.length])}><q.icon className="size-5" strokeWidth={1.9} /></span>
+										<span className="min-w-0">
+											<span className="block text-[13px] leading-tight font-semibold sm:text-[14px]">{q.label}</span>
+											<span className="mt-0.5 hidden truncate text-[11.5px] text-muted sm:block">{q.desc}</span>
+										</span>
+									</Link>
+								))}
+							</div>
+						</section>
+					)}
+
+					{mods.notifications.enabled && (
+						<section>
+							<SectionTitle title="Updates" href={`${base}/notifications`} />
+							<div className="card divide-y divide-line">
+								{!notes.data ? (
+									<div className="p-4"><Loading /></div>
+								) : feed.length === 0 ? (
+									<div className="flex items-center gap-3 p-4 text-[13px] text-muted"><Bell className="size-4" /> You’re all caught up. Decisions on your requests will show here.</div>
+								) : (
+									feed.map((n) => (
+										<div key={n.id} className="flex gap-3 px-4 py-3.5">
+											<span className={cx('mt-1.5 size-2 shrink-0 rounded-full', n.readAt ? 'bg-line-strong' : 'bg-gold')} />
+											<div className="min-w-0 flex-1">
+												<div className="flex items-baseline justify-between gap-3">
+													<span className="truncate text-[14px] font-medium">{n.title}</span>
+													<span className="shrink-0 text-[11.5px] text-muted">{fmtDateTime(n.createdAt)}</span>
+												</div>
+												<p className="mt-0.5 line-clamp-2 text-[13px] text-ink-2">{n.body}</p>
+											</div>
+										</div>
+									))
+								)}
+							</div>
+						</section>
+					)}
+				</div>
+
+				{/* ---------- Side column ---------- */}
+				<div className="space-y-6">
+					{m && (
+						<section className="card p-5">
+							<div className="flex items-center gap-4">
+								<Ring value={rate ?? 0} />
+								<div className="min-w-0 flex-1">
+									<div className="text-[11px] font-semibold tracking-[0.1em] text-muted uppercase">This month</div>
+									<div className="mt-0.5 text-[16px] font-semibold">{fmtDate(`${m.month}-01`, { month: 'long', year: 'numeric' })}</div>
+									<div className="num text-[12.5px] text-muted">{hm(m.summary.workedMinutes)} worked</div>
 								</div>
-							))}
-						</div>
-						<div className="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-muted">
-							{[['bg-in', 'Present'], ['bg-warn', 'Incomplete'], ['bg-out', 'Absent'], ['bg-info', 'Leave'], ['bg-gold', 'Holiday'], ['bg-line-strong', 'Week off']].map(([c, l]) => (
-								<span key={l} className="flex items-center gap-1"><span className={cx('size-2 rounded-full', c)} />{l}</span>
-							))}
-							<span className="ml-auto num">{hm(m.summary.workedMinutes)} worked</span>
-						</div>
-					</section>
-				)}
+							</div>
+							<div className="mt-4 grid grid-cols-4 gap-2">
+								<Tile label="Present" value={m.summary.present + m.summary.incomplete} className="bg-in-soft text-in" />
+								<Tile label="Absent" value={m.summary.absent} className="bg-out-soft text-out" />
+								<Tile label="Late" value={m.summary.late} className="bg-warn-soft text-warn" />
+								<Tile label="Leave" value={m.summary.leave} className="bg-info-soft text-info" />
+							</div>
+							<Link href={`${base}/attendance`} className="mt-4 flex items-center justify-center gap-1.5 rounded-xl border border-line py-2 text-[13px] font-medium text-accent transition hover:bg-surface-2">
+								Open calendar <ArrowRight className="size-3.5" />
+							</Link>
+						</section>
+					)}
 
-				{paidLeave.length > 0 && (
-					<section className="card p-4">
-						<div className="flex items-center justify-between">
-							<div className="eyebrow">Leave balance</div>
-							<Link href={`${base}/view/leave`} className="text-[12.5px] font-medium text-accent">Apply</Link>
-						</div>
-						<div className="mt-3 grid grid-cols-2 gap-2.5">
-							{paidLeave.map((b) => (
-								<div key={b.id} className="rounded-xl border border-line p-3">
-									<div className="flex items-baseline justify-between">
-										<span className="truncate text-[12.5px] text-ink-2">{b.name}</span>
-										<span className="num text-[10.5px] text-muted">{b.code}</span>
+					{paidLeave.length > 0 && (
+						<section className="card p-5">
+							<SectionTitle title="Leave balance" href={`${base}/requests/leave?new=1`} action="Apply" inCard />
+							<div className="space-y-3.5">
+								{paidLeave.map((b) => (
+									<div key={b.id}>
+										<div className="flex items-baseline justify-between text-[13px]">
+											<span className="truncate text-ink-2">{b.name}</span>
+											<span className="num">
+												<span className="text-[15px] font-semibold">{b.available}</span>
+												<span className="text-muted"> / {b.quota}</span>
+											</span>
+										</div>
+										<div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-surface-2">
+											<div className="h-full rounded-full bg-accent" style={{ width: `${b.quota ? Math.round((b.available / b.quota) * 100) : 0}%` }} />
+										</div>
+										{b.pending > 0 && <div className="mt-1 text-[11px] text-warn">{b.pending} day{b.pending === 1 ? '' : 's'} pending approval</div>}
 									</div>
-									<div className="num mt-1 text-[20px] font-semibold">
-										{b.available}
-										<span className="text-[12px] font-normal text-muted"> / {b.quota}</span>
-									</div>
-									<div className="mt-2 h-1.5 overflow-hidden rounded-full bg-surface-2">
-										<div className="h-full rounded-full bg-accent" style={{ width: `${b.quota ? Math.round((b.available / b.quota) * 100) : 0}%` }} />
-									</div>
-									{b.pending > 0 && <div className="mt-1 text-[10.5px] text-warn">{b.pending} pending</div>}
+								))}
+							</div>
+						</section>
+					)}
+
+					{mods.holidayCalendar.enabled && holidays.data && t && (
+						<section className="card p-5">
+							<SectionTitle title="Upcoming holidays" href={`${base}/holidays`} inCard />
+							{upcoming.length === 0 ? (
+								<p className="flex items-center gap-2 text-[13px] text-muted"><CalendarDays className="size-4" /> No more holidays this year</p>
+							) : (
+								<div className="space-y-2.5">
+									{upcoming.map((h) => {
+										const days = Math.round((Date.parse(h.date) - Date.parse(t.today)) / 86_400_000);
+										return (
+											<div key={h.id} className="flex items-center gap-3">
+												<div className="w-11 shrink-0 rounded-xl bg-gold/12 py-1.5 text-center text-gold">
+													<div className="num text-[16px] leading-none font-semibold">{h.date.slice(8)}</div>
+													<div className="text-[10px] uppercase">{fmtDate(h.date, { month: 'short' })}</div>
+												</div>
+												<div className="min-w-0 flex-1">
+													<div className="truncate text-[13.5px] font-medium">{h.name}</div>
+													<div className="text-[11.5px] text-muted">{fmtDate(h.date, { weekday: 'long' })}</div>
+												</div>
+												<span className="num shrink-0 text-[11.5px] text-muted">{days === 0 ? 'Today' : `${days} d`}</span>
+											</div>
+										);
+									})}
 								</div>
-							))}
-						</div>
-					</section>
-				)}
-
-				{nextHoliday && (
-					<Link href={`${base}/view/holidays`} className="card flex items-center gap-4 p-4 transition active:bg-surface-2">
-						<span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-gold/15 text-gold">
-							<CalendarDays className="size-5" strokeWidth={1.8} />
-						</span>
-						<span className="min-w-0 flex-1">
-							<span className="eyebrow block">Next holiday</span>
-							<span className="block truncate text-[15px] font-semibold">{nextHoliday.name}</span>
-							<span className="block text-[12px] text-muted">{fmtDate(nextHoliday.date, { weekday: 'short', day: 'numeric', month: 'short' })}</span>
-						</span>
-						{daysTo != null && <span className="num rounded-full bg-surface-2 px-2.5 py-1 text-[11.5px] text-ink-2">{daysTo === 0 ? 'Today' : `in ${daysTo} d`}</span>}
-					</Link>
-				)}
-
-				{quick.length > 0 && (
-					<section className="card p-4">
-						<div className="mb-3 flex items-center justify-between px-0.5">
-							<span className="eyebrow">Quick actions</span>
-							<Link href={`${base}/view`} className="text-[12px] font-medium text-accent hover:underline">See all</Link>
-						</div>
-						<div className="grid grid-cols-2 gap-2.5">
-							{quick.map((q) => (
-								<Link
-									key={q.slug}
-									href={`${base}/view/${q.slug}`}
-									className="group flex flex-col items-start gap-2.5 rounded-2xl border border-line bg-surface p-3.5 transition sm:flex-row sm:items-center sm:gap-3 sm:p-3 hover:-translate-y-0.5 hover:border-accent/30 hover:shadow-md active:scale-[0.98]"
-								>
-									<span className={cx('grid size-11 shrink-0 place-items-center rounded-xl bg-gradient-to-br', q.tone)}>
-										<q.icon className="size-5" strokeWidth={1.9} />
-									</span>
-									<span className="w-full min-w-0 sm:flex-1">
-										<span className="block truncate text-[13.5px] leading-tight font-semibold">{q.label}</span>
-										<span className="mt-0.5 block truncate text-[11.5px] text-muted">{q.sub}</span>
-									</span>
-									<ChevronRight className="hidden size-4 shrink-0 text-muted transition group-hover:translate-x-0.5 group-hover:text-accent sm:block" />
-								</Link>
-							))}
-						</div>
-					</section>
-				)}
+							)}
+						</section>
+					)}
+				</div>
 			</div>
 
 			{flow && (
@@ -349,9 +343,7 @@ export default function PortalHome() {
 					<div className="rise w-full max-w-lg rounded-t-[28px] bg-surface p-6 pb-10 sm:rounded-[28px]">
 						{flow.stage === 'locating' && <Waiting title={`Marking ${flow.type}`} text="Getting your precise location…" />}
 						{flow.stage === 'sending' && <Waiting title={`Marking ${flow.type}`} text="Verifying…" />}
-						{flow.stage === 'face' && flow.pos && (
-							<FaceCapture mode="verify" onCancel={() => setFlow(null)} onDone={(ticket) => send(flow.type, flow.pos!, ticket)} />
-						)}
+						{flow.stage === 'face' && flow.pos && <FaceCapture mode="verify" onCancel={() => setFlow(null)} onDone={(ticket) => send(flow.type, flow.pos!, ticket)} />}
 						{flow.stage === 'result' && (
 							<div className="text-center">
 								{flow.result?.accepted ? (
@@ -373,8 +365,8 @@ export default function PortalHome() {
 									{!flow.result?.accepted && <Button variant="secondary" className="h-12" onClick={() => start(flow.type)}>Try again</Button>}
 									<Button className="h-12" onClick={() => setFlow(null)}>Done</Button>
 								</div>
-								{!flow.result?.accepted && me.modules.missedPunch.enabled && (
-									<Link href={`${base}/view/missed-punch`} className="mt-4 block text-[13px] text-muted underline underline-offset-4">Raise a missed punch request</Link>
+								{!flow.result?.accepted && mods.missedPunch.enabled && (
+									<Link href={`${base}/requests/missed-punch?new=1`} className="mt-4 block text-[13px] text-muted underline underline-offset-4">Raise a missed punch request</Link>
 								)}
 							</div>
 						)}
@@ -385,20 +377,45 @@ export default function PortalHome() {
 	);
 }
 
-function Stat({ label, value, tone, note }: { label: string; value: string; tone?: string; note?: string }) {
+function SectionTitle({ title, href, action = 'View all', inCard }: { title: string; href?: string; action?: string; inCard?: boolean }) {
 	return (
-		<div className="rounded-xl bg-surface-2/70 px-2 py-2.5">
-			<div className="text-[11px] text-muted">{label}</div>
-			<div className={cx('num mt-0.5 text-[18px] font-semibold', tone)}>{value}</div>
-			{note && <div className="text-[10.5px] font-medium text-warn">{note}</div>}
+		<div className={cx('flex items-center justify-between', inCard ? 'mb-4' : 'mb-3 px-0.5')}>
+			<h2 className="text-[15px] font-semibold">{title}</h2>
+			{href && <Link href={href} className="flex items-center gap-0.5 text-[12.5px] font-medium text-accent hover:underline">{action} <ChevronRight className="size-3.5" /></Link>}
+		</div>
+	);
+}
+
+function HeroStat({ label, value, note }: { label: string; value: string; note?: string }) {
+	return (
+		<div className="rounded-2xl bg-white/10 px-3 py-2.5 ring-1 ring-white/10">
+			<div className="text-[11px] text-white/60">{label}</div>
+			<div className="num mt-0.5 flex items-baseline gap-1.5 text-[18px] font-semibold">
+				{value}
+				{note && <span className="rounded-full bg-gold/90 px-1.5 text-[10px] font-medium">{note}</span>}
+			</div>
+		</div>
+	);
+}
+
+function Ring({ value }: { value: number }) {
+	const r = 26;
+	const c = 2 * Math.PI * r;
+	return (
+		<div className="relative grid size-[68px] shrink-0 place-items-center">
+			<svg viewBox="0 0 64 64" className="absolute inset-0 -rotate-90">
+				<circle cx="32" cy="32" r={r} fill="none" strokeWidth="6" className="stroke-surface-2" />
+				<circle cx="32" cy="32" r={r} fill="none" strokeWidth="6" strokeLinecap="round" className="stroke-in transition-all duration-700" strokeDasharray={c} strokeDashoffset={c * (1 - value / 100)} />
+			</svg>
+			<span className="num text-[15px] font-semibold">{value}%</span>
 		</div>
 	);
 }
 
 function Tile({ label, value, className }: { label: string; value: number; className: string }) {
 	return (
-		<div className={cx('rounded-xl px-2 py-2.5 text-center', className)}>
-			<div className="num text-[20px] leading-none font-semibold">{value}</div>
+		<div className={cx('rounded-xl px-1 py-2.5 text-center', className)}>
+			<div className="num text-[19px] leading-none font-semibold">{value}</div>
 			<div className="mt-1 text-[10.5px] font-medium opacity-80">{label}</div>
 		</div>
 	);
@@ -412,16 +429,18 @@ function PunchButton({ kind, disabled, hint, onClick }: { kind: 'IN' | 'OUT'; di
 			disabled={disabled}
 			onClick={onClick}
 			className={cx(
-				'relative flex h-40 flex-col items-center justify-center gap-2 overflow-hidden rounded-[26px] transition active:scale-[0.98] sm:h-44',
+				'flex h-32 flex-col items-center justify-center gap-2 rounded-[20px] px-3 transition active:scale-[0.98] sm:flex-row sm:gap-3',
 				isIn
 					? 'bg-gradient-to-br from-[#1f9a64] to-[#13744a] text-white shadow-lg shadow-in/30 disabled:from-in-soft disabled:to-in-soft disabled:text-in disabled:shadow-none'
 					: 'bg-gradient-to-br from-[#e0503f] to-[#b8352a] text-white shadow-lg shadow-out/30 disabled:from-out-soft disabled:to-out-soft disabled:text-out disabled:shadow-none',
-				'disabled:opacity-70',
+				'disabled:opacity-75',
 			)}
 		>
-			<span className="grid size-12 place-items-center rounded-2xl bg-white/15"><Icon className="size-6" strokeWidth={2} /></span>
-			<span className="text-[26px] leading-none font-bold tracking-[0.08em]">{kind}</span>
-			<span className="text-[11px] opacity-85">{hint}</span>
+			<span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-white/15"><Icon className="size-6" strokeWidth={2} /></span>
+			<span className="text-center sm:text-left">
+				<span className="block text-[26px] leading-none font-bold tracking-[0.08em]">{kind}</span>
+				<span className="mt-1 block text-[11px] whitespace-nowrap opacity-85">{hint}</span>
+			</span>
 		</button>
 	);
 }

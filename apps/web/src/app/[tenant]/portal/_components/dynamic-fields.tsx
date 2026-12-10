@@ -1,24 +1,8 @@
 'use client';
 
-import { ArrowLeft, LucideIcon } from 'lucide-react';
-import Link from 'next/link';
 import { useState } from 'react';
-import { CustomField, usePortal } from '@/components/portal-context';
+import { CustomField } from '@/components/portal-context';
 import { Field } from '@/components/ui';
-
-export function BackHeader({ title, to, subtitle, icon: Icon }: { title: string; to?: string; subtitle?: string; icon?: LucideIcon }) {
-	const { base } = usePortal();
-	return (
-		<div className="mb-6 flex items-center gap-3">
-			<Link href={to ?? base} className="grid size-10 shrink-0 place-items-center rounded-xl border border-line bg-surface text-ink-2 transition hover:bg-surface-2" aria-label="Back"><ArrowLeft className="size-[18px]" /></Link>
-			{Icon && <span className="hidden size-10 shrink-0 place-items-center rounded-xl bg-accent-soft text-accent sm:grid"><Icon className="size-5" strokeWidth={1.8} /></span>}
-			<div className="min-w-0">
-				<h1 className="truncate text-[22px] leading-tight font-semibold tracking-[-0.02em]">{title}</h1>
-				{subtitle && <p className="truncate text-[12.5px] text-muted">{subtitle}</p>}
-			</div>
-		</div>
-	);
-}
 
 /** Renders the reason field and admin-configured custom fields for a request module. */
 export function useDynamicFields(cfg: { fields: { reason: { enabled: boolean; required: boolean; label: string } }; customFields: CustomField[] }) {

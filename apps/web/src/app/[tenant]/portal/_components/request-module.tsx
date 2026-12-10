@@ -1,14 +1,15 @@
 'use client';
 
-import { Plus } from 'lucide-react';
-import { FormEvent, useState } from 'react';
+import { Inbox, Plus } from 'lucide-react';
+import { useSearchParams } from 'next/navigation';
+import { FormEvent, useEffect, useState } from 'react';
 import { usePortal } from '@/components/portal-context';
-import { Button, Empty, ErrorNote, Field, Loading, StatusBadge, useApiData, useToast } from '@/components/ui';
+import { Button, cx, Empty, ErrorNote, Field, Loading, StatusBadge, useApiData, useToast } from '@/components/ui';
 import { api, errorText } from '@/lib/api';
 import { fmtDate, fmtDateTime, todayIso } from '@/lib/format';
-import { useDynamicFields } from '../shared';
+import { useDynamicFields } from './dynamic-fields';
 
-type Kind = 'leave' | 'permission' | 'missed-punch';
+export type Kind = 'leave' | 'permission' | 'missed-punch';
 interface Req {
 	id: string;
 	status: string;
@@ -43,13 +44,20 @@ function summary(kind: Kind, r: Req) {
 	return `${r.leaveType?.code ?? ''} · ${fmtDate(d)}${t !== d ? ` – ${fmtDate(t)}` : ''} · ${r.days} day${r.days === 1 ? '' : 's'}`;
 }
 
+const NEW_LABEL: Record<Kind, string> = { leave: 'Apply for leave', permission: 'Request permission', 'missed-punch': 'Report a missed punch' };
+const STATUS_EDGE: Record<string, string> = { PENDING: 'border-l-warn', APPROVED: 'border-l-in', REJECTED: 'border-l-out', CANCELLED: 'border-l-line-strong' };
+
 export function RequestModule({ kind }: { kind: Kind }) {
 	const { me } = usePortal();
 	const toast = useToast();
 	const cfg = kind === 'leave' ? me.modules.leave : kind === 'permission' ? me.modules.permission : me.modules.missedPunch;
 	const list = useApiData(() => api<Req[]>(`/portal/requests/${kind}`), [kind]);
 	const balances = useApiData(() => (kind === 'leave' ? api<Balance[]>('/portal/leave/balances') : Promise.resolve(null)), [kind]);
-	const [open, setOpen] = useState(false);
+	const wantsNew = useSearchParams().get('new') === '1';
+	const [open, setOpen] = useState(wantsNew);
+	useEffect(() => {
+		if (wantsNew) setOpen(true);
+	}, [wantsNew]);
 	const dyn = useDynamicFields(cfg);
 	const [f, setF] = useState({ leaveTypeId: '', fromDate: todayIso(), toDate: todayIso(), halfDay: false, date: todayIso(), fromTime: '10:00', toTime: '11:00', punchType: 'IN', time: me.employee.shift?.startTime ?? '09:30' });
 	const [err, setErr] = useState<string | null>(null);
@@ -92,23 +100,48 @@ export function RequestModule({ kind }: { kind: Kind }) {
 	return (
 		<div className="space-y-5">
 			{balances.data && balances.data.length > 0 && (
-				<div className="-mx-4 flex gap-3 overflow-x-auto px-4 pb-1 sm:mx-0 sm:grid sm:grid-cols-3 sm:overflow-visible sm:px-0 lg:grid-cols-4">
+				<div className="-mx-4 flex gap-3 overflow-x-auto px-4 pb-1 sm:mx-0 sm:grid sm:grid-cols-2 sm:overflow-visible sm:px-0 lg:grid-cols-4">
 					{balances.data.map((b) => (
-						<div key={b.id} className="card min-w-[130px] shrink-0 p-4">
-							<div className="text-[12px] text-muted">{b.name}</div>
-							<div className="num mt-1 text-[26px] leading-none font-medium">{b.available}</div>
-							<div className="mt-1.5 text-[11px] text-muted">of {b.quota} · {b.used} used{b.pending ? ` · ${b.pending} pending` : ''}</div>
+						<div key={b.id} className="card min-w-[150px] shrink-0 p-4">
+							<div className="flex items-center justify-between gap-2">
+								<span className="truncate text-[12.5px] text-ink-2">{b.name}</span>
+								<span className="num rounded-md bg-surface-2 px-1.5 text-[10.5px] text-muted">{b.code}</span>
+							</div>
+							{b.paid ? (
+								<>
+									<div className="num mt-2 text-[26px] leading-none font-semibold">
+										{b.available}
+										<span className="text-[13px] font-normal text-muted"> / {b.quota}</span>
+									</div>
+									<div className="mt-2.5 h-1.5 overflow-hidden rounded-full bg-surface-2">
+										<div className="h-full rounded-full bg-accent" style={{ width: `${b.quota ? Math.round((b.available / b.quota) * 100) : 0}%` }} />
+									</div>
+									<div className="mt-1.5 text-[11px] text-muted">{b.used} used{b.pending ? ` · ${b.pending} pending` : ''}</div>
+								</>
+							) : (
+								<>
+									<div className="mt-2 text-[18px] leading-[26px] font-semibold text-ink-2">Unpaid</div>
+									<div className="mt-2.5 text-[11px] text-muted">Salary is deducted · {b.used} used</div>
+								</>
+							)}
 						</div>
 					))}
 				</div>
 			)}
 
 			<div className="grid gap-5 lg:grid-cols-[minmax(0,400px)_minmax(0,1fr)] lg:items-start">
-			<div>
-			{!open ? (
-				<Button className="h-12 w-full" onClick={() => setOpen(true)}><Plus className="size-4" /> New request</Button>
-			) : (
-				<form onSubmit={submit} className="card space-y-4 p-5">
+			<div className="lg:sticky lg:top-20">
+			{!open && (
+				<Button className="h-12 w-full lg:hidden" onClick={() => setOpen(true)}><Plus className="size-4" /> {NEW_LABEL[kind]}</Button>
+			)}
+				<form onSubmit={submit} className={cx('card space-y-4 p-5', !open && 'hidden lg:block')}>
+					<div className="flex items-center gap-3 border-b border-line pb-4">
+						<span className="grid size-9 place-items-center rounded-xl bg-accent-soft text-accent"><Plus className="size-4" /></span>
+						<div>
+							<div className="text-[15px] font-semibold">{NEW_LABEL[kind]}</div>
+							<div className="text-[12px] text-muted">Goes to your manager for approval</div>
+						</div>
+					</div>
 					{kind === 'leave' && (
 						<>
 							<Field label="Leave type *">
@@ -150,27 +183,29 @@ export function RequestModule({ kind }: { kind: Kind }) {
 					)}
 					{dyn.fields}
 					{err && <ErrorNote message={err} />}
-					<div className="grid grid-cols-2 gap-2">
-						<Button type="button" variant="secondary" className="h-11" onClick={() => setOpen(false)}>Cancel</Button>
-						<Button type="submit" className="h-11" loading={busy}>Submit</Button>
+					<div className="grid grid-cols-2 gap-2 lg:grid-cols-1">
+						<Button type="button" variant="secondary" className="h-11 lg:hidden" onClick={() => setOpen(false)}>Cancel</Button>
+						<Button type="submit" className="h-11" loading={busy}>Submit request</Button>
 					</div>
 				</form>
-			)}
 			</div>
 
 			<div>
-				<div className="eyebrow mb-2">Your requests</div>
+				<div className="mb-3 flex items-baseline justify-between">
+					<h2 className="text-[15px] font-semibold">Your requests</h2>
+					{list.data && list.data.length > 0 && <span className="text-[12px] text-muted">{list.data.filter((r) => r.status === 'PENDING').length} pending</span>}
+				</div>
 				{list.error && <ErrorNote message={list.error} />}
 				{!list.data ? (
 					<Loading />
 				) : list.data.length === 0 ? (
-					<div className="card"><Empty title="No requests yet" /></div>
+					<div className="card"><Empty icon={<Inbox className="size-5" />} title="No requests yet" description="Requests you raise appear here with their approval status." /></div>
 				) : (
 					<div className="card divide-y divide-line">
 						{list.data.map((r) => {
 							const last = [...r.actions].reverse().find((a) => a.action !== 'SUBMITTED');
 							return (
-								<div key={r.id} className="px-4 py-3.5">
+								<div key={r.id} className={cx('border-l-[3px] px-4 py-3.5', STATUS_EDGE[r.status] ?? 'border-l-transparent')}>
 									<div className="flex items-center justify-between gap-2">
 										<span className="text-[14px] font-medium">{summary(kind, r)}</span>
 										<StatusBadge status={r.status} />
