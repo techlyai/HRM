@@ -1,8 +1,14 @@
-import { Body, Controller, Get, HttpCode, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Query, UploadedFile, UseInterceptors } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, HttpCode, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Query, UploadedFile, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { AttendanceLinkService } from '../attendance/link.service';
 import { Admin, AdminAccess, AdminSession, ReqCtx, RequestContext } from '../common/auth';
+import { z } from 'zod';
+import { AuditService } from '../common/audit.service';
+import { localDate } from '../common/time';
+import { parse } from '../common/validation';
 import { NotificationsService } from '../notifications/notifications.service';
+import { WhatsAppConfigService } from '../notifications/whatsapp-config.service';
+import { ReportsService } from '../reports/reports.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { MAX_DOCUMENT_BYTES } from '../storage/storage.service';
 import { DOCUMENT_TYPES, EmployeesService } from './employees.service';
@@ -14,6 +20,9 @@ export class EmployeesController {
 		private readonly prisma: PrismaService,
 		private readonly links: AttendanceLinkService,
 		private readonly notifications: NotificationsService,
+		private readonly reports: ReportsService,
+		private readonly audit: AuditService,
+		private readonly waConfig: WhatsAppConfigService,
 	) {}
 
 	@AdminAccess('employees.view')
@@ -56,6 +65,56 @@ export class EmployeesController {
 	@Post(':id/reset-portal-password')
 	reset(@Admin() a: AdminSession, @ReqCtx() ctx: RequestContext, @Param('id', ParseUUIDPipe) id: string) {
 		return this.employees.resetPortalPassword(a, ctx, id);
+	}
+
+	/**
+	 * Send one-time attendance links on WhatsApp to many employees at once.
+	 * not_checked_in: expected today and no IN yet; not_checked_out: IN but no OUT; working_today: everyone expected today.
+	 */
+	@AdminAccess('attendance.view')
+	@HttpCode(200)
+	@Post('send-attendance-links')
+	async sendLinks(@Admin() a: AdminSession, @ReqCtx() ctx: RequestContext, @Body() body: unknown) {
+		const input = parse(
+			z.object({
+				scope: z.enum(['not_checked_in', 'not_checked_out', 'working_today', 'selected']),
+				employeeIds: z.array(z.string().uuid()).max(2000).optional(),
+				validMinutes: z.number().int().min(5).max(240).default(30),
+			}),
+			body,
+		);
+		const tenant = await this.prisma.tenant.findUniqueOrThrow({ where: { id: a.tenantId } });
+		let ids: string[];
+		if (input.scope === 'selected') {
+			if (!input.employeeIds?.length) throw new BadRequestException('Choose at least one employee');
+			ids = input.employeeIds;
+		} else {
+			const today = localDate(new Date(), tenant.timezone);
+			const reg = await this.reports.register(a.tenantId, today, today);
+			const expected = reg.filter((r) => ['PRESENT', 'INCOMPLETE', 'ABSENT', 'NOT_STARTED'].includes(r.status));
+			ids = (
+				input.scope === 'not_checked_in'
+					? expected.filter((r) => !r.firstIn)
+					: input.scope === 'not_checked_out'
+						? expected.filter((r) => r.firstIn && !r.lastOut)
+						: expected
+			).map((r) => r.employeeId);
+		}
+		const emps = await this.prisma.employee.findMany({ where: { id: { in: ids }, tenantId: a.tenantId, status: { not: 'INACTIVE' } } });
+		let queued = 0;
+		const skipped: { name: string; reason: string }[] = [];
+		for (const emp of emps) {
+			if (!emp.phone) {
+				skipped.push({ name: `${emp.firstName} ${emp.lastName}`.trim(), reason: 'No mobile number' });
+				continue;
+			}
+			const link = await this.links.create(tenant, emp.id, input.validMinutes);
+			const msg = await this.notifications.enqueue(tenant.id, 'WHATSAPP', 'ATTENDANCE_LINK', emp.phone, { name: emp.firstName, company: tenant.name, valid_minutes: input.validMinutes, link: link.url }, { employeeId: emp.id });
+			if (msg) queued++;
+			else skipped.push({ name: `${emp.firstName} ${emp.lastName}`.trim(), reason: 'Attendance link message is switched off' });
+		}
+		await this.audit.admin(a, ctx, { action: 'attendance.links.bulk_send', entity: 'Employee', entityId: input.scope, after: { scope: input.scope, matched: emps.length, queued, skipped: skipped.length } });
+		return { matched: emps.length, queued, skipped, whatsappReady: await this.waConfig.ready(a.tenantId) };
 	}
 
 	@AdminAccess('attendance.view')

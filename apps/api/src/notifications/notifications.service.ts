@@ -7,6 +7,7 @@ import { config } from '../config';
 import { PrismaService } from '../prisma/prisma.service';
 import { EmailDriver, MessageDriver, NotConfiguredError, WhatsAppDriver } from './drivers';
 import { DEFAULT_TEMPLATES, render } from './templates';
+import { WhatsAppConfigService } from './whatsapp-config.service';
 
 type Vars = Record<string, string | number | null | undefined>;
 
@@ -28,6 +29,7 @@ export class NotificationsService {
 		private readonly prisma: PrismaService,
 		private readonly whatsapp: WhatsAppDriver,
 		private readonly email: EmailDriver,
+		private readonly waConfig: WhatsAppConfigService,
 	) {}
 
 	/** Resolve a template: tenant override first, then the built-in default. */
@@ -188,12 +190,11 @@ export class NotificationsService {
 
 	// ---------- WhatsApp webhook (delivery receipts) ----------
 
-	verifySignature(rawBody: Buffer | undefined, signature: string | undefined): boolean {
-		const secret = config().WHATSAPP_APP_SECRET;
-		if (!secret) return config().NODE_ENV !== 'production';
+	async verifySignature(rawBody: Buffer | undefined, signature: string | undefined): Promise<boolean> {
+		const { appSecrets } = await this.waConfig.webhookSecrets();
+		if (!appSecrets.length) return config().NODE_ENV !== 'production';
 		if (!rawBody || !signature?.startsWith('sha256=')) return false;
-		const expected = 'sha256=' + createHmac('sha256', secret).update(rawBody).digest('hex');
-		return safeEqual(expected, signature);
+		return appSecrets.some((secret) => safeEqual('sha256=' + createHmac('sha256', secret).update(rawBody).digest('hex'), signature));
 	}
 
 	async applyStatusWebhook(body: unknown): Promise<number> {

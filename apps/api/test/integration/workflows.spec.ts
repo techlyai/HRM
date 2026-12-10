@@ -304,7 +304,94 @@ describe('WhatsApp scheduling & notification failures', () => {
 		expect(res.body.updated).toBe(1);
 		const row = await prisma.outboundMessage.findUniqueOrThrow({ where: { providerMessageId: 'wamid.TEST1' } });
 		expect(row.status).toBe('DELIVERED');
-		expect(notifications.verifySignature(Buffer.from('{}'), 'sha256=bad')).toBe(true); // no secret configured in test env
+		expect(await notifications.verifySignature(Buffer.from('{}'), 'sha256=bad')).toBe(true); // no secret configured in test env
+	});
+});
+
+describe('WhatsApp connection from the admin UI', () => {
+	let md: Agent;
+	let tenantId: string;
+	let org: Awaited<ReturnType<typeof setupOrg>>;
+
+	beforeAll(async () => {
+		const t = await registerTenant(app, 'wa-ui-co');
+		md = t.admin;
+		tenantId = t.tenantId;
+		org = await setupOrg(md);
+	});
+
+	it('saves keys encrypted, never returns or audits the secrets, and uses them for sending', async () => {
+		const before = await md.get('/api/admin/integrations/whatsapp');
+		expect(before.status).toBe(200);
+		expect(before.body.connected).toBe(false);
+		expect(before.body.templates.map((t: { name: string }) => t.name)).toEqual(expect.arrayContaining(['attendance_link', 'attendance_reminder']));
+		// Meta rejects bodies ending in a variable; every default body ends in text.
+		for (const t of before.body.templates) expect(t.body.trim()).not.toMatch(/\}\}$/);
+
+		const token = 'EAAGtesttoken_1234567890_abcdWXYZ';
+		const res = await md.put('/api/admin/integrations/whatsapp', { enabled: true, phoneNumberId: '123456789012345', businessAccountId: '998877665544', token, appSecret: 'app-secret-1', publicUrl: 'https://hr.example.com/' });
+		expect(res.status).toBe(200);
+		expect(res.body.connected).toBe(true);
+		expect(res.body.source).toBe('settings');
+		expect(res.body.tokenHint).toBe('••••WXYZ');
+		expect(res.body.effectivePublicUrl).toBe('https://hr.example.com');
+		expect(res.body.publicUrlReachable).toBe(true);
+		expect(res.body.verifyToken).toBeTruthy();
+		expect(JSON.stringify(res.body)).not.toContain(token);
+		expect(JSON.stringify(res.body)).not.toContain('app-secret-1');
+
+		const row = await prisma.integration.findFirstOrThrow({ where: { tenantId, kind: 'whatsapp' } });
+		expect(row.secretsEncrypted).not.toContain(token);
+		const audit = await prisma.auditLog.findFirstOrThrow({ where: { tenantId, action: 'integration.whatsapp.update' } });
+		expect(JSON.stringify(audit)).not.toContain(token);
+
+		// Blank secret on a later save keeps the stored token.
+		const again = await md.put('/api/admin/integrations/whatsapp', { enabled: true, phoneNumberId: '123456789012345', token: '', appSecret: '' });
+		expect(again.body.tokenHint).toBe('••••WXYZ');
+
+		// The driver now calls Meta with the saved credentials.
+		const fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValue(new Response(JSON.stringify({ messages: [{ id: 'wamid.UI1' }] }), { status: 200 }));
+		const test = await md.post('/api/admin/integrations/whatsapp/test', { to: '+919800000001', template: 'hello_world' });
+		expect(test.body).toMatchObject({ ok: true, messageId: 'wamid.UI1' });
+		const [url, init] = fetchSpy.mock.calls[0] as [string, RequestInit];
+		expect(url).toContain('/123456789012345/messages');
+		expect((init.headers as Record<string, string>).Authorization).toBe(`Bearer ${token}`);
+		fetchSpy.mockRestore();
+
+		// Meta errors come back in plain words.
+		const failSpy = jest.spyOn(global, 'fetch').mockResolvedValue(new Response(JSON.stringify({ error: { message: 'Invalid OAuth access token', code: 190 } }), { status: 401 }));
+		const bad = await md.post('/api/admin/integrations/whatsapp/verify');
+		expect(bad.body.ok).toBe(false);
+		expect(bad.body.error).toMatch(/permanent System User token/);
+		failSpy.mockRestore();
+
+		// Webhook handshake accepts the generated verify token.
+		const hs = await agent(app).raw.get(`/api/public/webhooks/whatsapp?hub.mode=subscribe&hub.verify_token=${encodeURIComponent(res.body.verifyToken)}&hub.challenge=42`);
+		expect(hs.status).toBe(200);
+		expect(hs.text).toBe('42');
+		// With an app secret saved, unsigned receipts are refused.
+		expect((await agent(app).raw.post('/api/public/webhooks/whatsapp').send({ entry: [] })).status).toBe(403);
+
+		expect((await md.del('/api/admin/integrations/whatsapp')).status).toBe(200);
+		expect((await md.get('/api/admin/integrations/whatsapp')).body.connected).toBe(false);
+	});
+
+	it('bulk-sends one-time attendance links to employees who have not checked in', async () => {
+		const a = await createEmployee(md, org);
+		const b = await createEmployee(md, org);
+		const res = await md.post('/api/admin/employees/send-attendance-links', { scope: 'selected', employeeIds: [a.employee.id, b.employee.id], validMinutes: 30 });
+		expect(res.status).toBe(200);
+		expect(res.body).toMatchObject({ matched: 2, queued: 2 });
+		const msgs = await prisma.outboundMessage.findMany({ where: { tenantId, templateKey: 'ATTENDANCE_LINK' } });
+		expect(msgs).toHaveLength(2);
+		for (const m of msgs) expect(m.body).toMatch(/\/attend\?t=/);
+		expect(await prisma.attendanceToken.count({ where: { tenantId } })).toBe(2);
+		const audit = await prisma.auditLog.findFirst({ where: { tenantId, action: 'attendance.links.bulk_send' } });
+		expect(audit).toBeTruthy();
+		expect((await md.post('/api/admin/employees/send-attendance-links', { scope: 'selected', employeeIds: [] })).status).toBe(400);
+		const scoped = await md.post('/api/admin/employees/send-attendance-links', { scope: 'not_checked_in' });
+		expect(scoped.status).toBe(200);
+		expect(scoped.body.matched).toBeLessThanOrEqual(2);
 	});
 });
 

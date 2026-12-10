@@ -50,17 +50,16 @@ npm test          # 75 unit + integration tests against the hrm_test database
 ```
 
 ## WhatsApp Cloud API setup
-1. In Meta Business Manager create a WhatsApp Business app, a phone number and a permanent access token.
-2. Set in `apps/api/.env`: `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN`, and `APP_PUBLIC_URL` (the public HTTPS URL of the web app).
-3. Create and get approval for message templates (Utility category). Each `{{placeholder}}` in a template body becomes a positional parameter in order. Default bodies are under **Policies & settings → Message templates**; enter each approved template name there.
-   | Key | Sent when | Placeholders |
-   |---|---|---|
-   | `SHIFT_REMINDER` | N minutes before shift start | name, company, shift_start, link |
-   | `OUT_REMINDER` | at shift end if not checked out | name, company, shift_end, link |
-   | `ATTENDANCE_LINK` | admin/employee requests a link | name, company, valid_minutes, link |
-   | `REQUEST_DECISION` | request approved/rejected | name, request_type, period, decision, note |
-   | `WELCOME` | employee onboarded | company, name, employee_code |
-4. Webhook: callback URL `{APP_PUBLIC_URL}/api/public/webhooks/whatsapp`, verify token = `WHATSAPP_VERIFY_TOKEN`, subscribe to `messages`. Delivery/read/failed statuses then appear in **Messages**.
+Everything is built; connecting only needs keys from Meta, pasted in **Admin → WhatsApp** (Super Admin). No code or server-file changes and no restart.
+
+1. Create a Meta Business account, a WhatsApp app in Meta for Developers, a phone number and a permanent System User token.
+2. Admin → **WhatsApp** → paste the Phone number ID, WhatsApp Business Account ID, access token, app secret and the public HTTPS address of the app. Secrets are stored encrypted.
+3. Press **Verify connection**, create the five templates exactly as shown on that page (body, `{{1}}` order and sample values are listed with copy buttons), then **Send test**.
+4. Optional: paste the callback URL and verify token shown there into Meta's webhook settings for Delivered/Read receipts.
+
+Full guide: [`docs/11-whatsapp-setup.md`](docs/11-whatsapp-setup.md). The `.env` values (`WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN`, `APP_PUBLIC_URL`) still work as a fallback.
+
+Bulk links: Admin → **Attendance** → **Send attendance links** (not checked in / checked in but not out / everyone working today).
 
 Without credentials in development, a logging driver records messages. In production, missing credentials make messages **FAILED** and alert the Super Admin; nothing fails silently.
 

@@ -6,10 +6,8 @@ import { parse } from '../common/validation';
 import { FaceService } from '../face/face.service';
 import { DEFAULT_TEMPLATES, TEMPLATE_KEYS } from '../notifications/templates';
 import { NotificationsService } from '../notifications/notifications.service';
-import { WhatsAppDriver } from '../notifications/drivers';
 import { PrismaService } from '../prisma/prisma.service';
 import { SettingsService } from './settings.service';
-import { config } from '../config';
 
 @Controller('admin')
 export class SettingsController {
@@ -18,7 +16,6 @@ export class SettingsController {
 		private readonly prisma: PrismaService,
 		private readonly audit: AuditService,
 		private readonly notifications: NotificationsService,
-		private readonly whatsapp: WhatsAppDriver,
 		private readonly face: FaceService,
 	) {}
 
@@ -32,18 +29,6 @@ export class SettingsController {
 	@Put('settings')
 	update(@Admin() a: AdminSession, @ReqCtx() ctx: RequestContext, @Body() body: unknown) {
 		return this.settings.update(a, ctx, body);
-	}
-
-	@SuperAdminOnly()
-	@Get('integrations')
-	integrations() {
-		const c = config();
-		return {
-			whatsapp: { configured: this.whatsapp.configured, mode: this.whatsapp.configured ? 'cloud-api' : c.NODE_ENV === 'production' ? 'not-configured' : 'development-log' },
-			email: { configured: !!c.SMTP_HOST, host: c.SMTP_HOST ?? null },
-			storage: { driver: c.STORAGE_DRIVER },
-			webhookUrl: `${c.APP_PUBLIC_URL}/api/public/webhooks/whatsapp`,
-		};
 	}
 
 	// ----- Templates -----

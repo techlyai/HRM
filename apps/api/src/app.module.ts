@@ -23,6 +23,7 @@ import { EmailDriver, WhatsAppDriver } from './notifications/drivers';
 import { NotificationsService } from './notifications/notifications.service';
 import { ReminderScheduler } from './notifications/reminder.scheduler';
 import { WhatsAppWebhookController } from './notifications/webhook.controller';
+import { WhatsAppConfigService } from './notifications/whatsapp-config.service';
 import { OrgController } from './org/org.controller';
 import { PortalController } from './portal/portal.controller';
 import { PrismaModule } from './prisma/prisma.service';
@@ -30,6 +31,7 @@ import { ReportsController } from './reports/reports.controller';
 import { ReportsService } from './reports/reports.service';
 import { RequestsAdminController } from './requests/requests.controller';
 import { RequestsService } from './requests/requests.service';
+import { IntegrationsController } from './settings/integrations.controller';
 import { SettingsController } from './settings/settings.controller';
 import { SettingsService } from './settings/settings.service';
 import { FilesController } from './storage/files.controller';
@@ -55,6 +57,7 @@ import { StorageService } from './storage/storage.service';
 		DashboardController,
 		ReportsController,
 		SettingsController,
+		IntegrationsController,
 		WhatsAppWebhookController,
 		FilesController,
 	],
@@ -68,6 +71,7 @@ import { StorageService } from './storage/storage.service';
 		AttendanceService,
 		AttendanceLinkService,
 		RequestsService,
+		WhatsAppConfigService,
 		WhatsAppDriver,
 		EmailDriver,
 		NotificationsService,

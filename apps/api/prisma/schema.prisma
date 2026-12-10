@@ -107,6 +107,7 @@ model Tenant {
   notifications Notification[]
   auditLogs     AuditLog[]
   tokens        AttendanceToken[]
+  integrations  Integration[]
 }
 
 model User {
@@ -543,4 +544,21 @@ model AuditLog {
 
   @@index([tenantId, createdAt])
   @@index([tenantId, entity, entityId])
+}
+
+/// Third-party integration credentials entered from the admin UI (e.g. WhatsApp Cloud API).
+/// `config` holds non-secret values; `secretsEncrypted` is AES-256-GCM JSON of the secret values.
+model Integration {
+  id               String   @id @default(uuid())
+  tenantId         String
+  tenant           Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  kind             String
+  enabled          Boolean  @default(true)
+  config           Json     @default("{}")
+  secretsEncrypted String?
+  updatedById      String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@unique([tenantId, kind])
 }

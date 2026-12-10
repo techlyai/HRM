@@ -1,6 +1,7 @@
 'use client';
 
-import { Ban, CalendarCheck2, CalendarRange, Plus, ShieldAlert } from 'lucide-react';
+import { Ban, CalendarCheck2, CalendarRange, Plus, Send, ShieldAlert } from 'lucide-react';
+import Link from 'next/link';
 import { useState } from 'react';
 import { useAdmin } from '@/components/admin-context';
 import { Badge, Button, Card, cx, Empty, ErrorNote, Field, Loading, Modal, PageHeader, StatusBadge, Tabs, useApiData, useToast } from '@/components/ui';
@@ -140,6 +141,7 @@ export default function AttendancePage() {
 	const [filter, setFilter] = useState('ALL');
 	const [correction, setCorrection] = useState<{ employeeId?: string; date?: string } | null>(null);
 	const [voiding, setVoiding] = useState<Event | null>(null);
+	const [sending, setSending] = useState(false);
 	const qs = `from=${range.from}&to=${range.to}`;
 	const reg = useApiData(() => api<{ from: string; to: string; timezone: string; rows: (RegisterRow & { date: string })[]; summary: Summary[] }>(`/admin/attendance/register?${qs}`), [qs]);
 	const events = useApiData(() => (tab === 'ledger' ? api<Event[]>(`/admin/attendance/events?${qs}`) : Promise.resolve(null)), [qs, tab]);
@@ -182,11 +184,16 @@ export default function AttendancePage() {
 				title="Attendance"
 				description="Day-wise register, period summaries and the complete punch ledger, including rejected attempts and their verification signals."
 				actions={
-					can('attendance.correct') && (
-						<Button onClick={() => setCorrection({})}>
-							<Plus className="size-4" /> Add correction
+					<>
+						<Button variant="secondary" onClick={() => setSending(true)}>
+							<Send className="size-4" /> Send attendance links
 						</Button>
-					)
+						{can('attendance.correct') && (
+							<Button onClick={() => setCorrection({})}>
+								<Plus className="size-4" /> Add correction
+							</Button>
+						)}
+					</>
 				}
 			/>
 
@@ -387,6 +394,7 @@ export default function AttendancePage() {
 			)}
 
 			{correction && <CorrectionModal date={correction.date ?? range.to} employeeId={correction.employeeId} onClose={() => setCorrection(null)} onDone={() => (setCorrection(null), reg.reload(), events.reload(), toast('ok', 'Correction recorded'))} />}
+			{sending && <SendLinksModal onClose={() => setSending(false)} />}
 			{voiding && <VoidModal ev={voiding} onClose={() => setVoiding(null)} onDone={() => (setVoiding(null), reg.reload(), events.reload(), toast('ok', 'Punch voided; history kept'))} />}
 		</>
 	);
@@ -460,6 +468,85 @@ function VoidModal({ ev, onClose, onDone }: { ev: Event; onClose: () => void; on
 				<Field label="Reason"><textarea className="input" value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
 				{err && <ErrorNote message={err} />}
 			</div>
+		</Modal>
+	);
+}
+
+const LINK_SCOPES = [
+	{ value: 'not_checked_in', label: 'Not checked in yet', desc: 'Working today, no IN punch so far' },
+	{ value: 'not_checked_out', label: 'Checked in, not out', desc: 'Has an IN punch but no OUT' },
+	{ value: 'working_today', label: 'Everyone working today', desc: 'All employees expected today' },
+] as const;
+
+/** Bulk-send one-time WhatsApp attendance links. */
+function SendLinksModal({ onClose }: { onClose: () => void }) {
+	const { base, me } = useAdmin();
+	const [scope, setScope] = useState<(typeof LINK_SCOPES)[number]['value']>('not_checked_in');
+	const [minutes, setMinutes] = useState(30);
+	const [busy, setBusy] = useState(false);
+	const [err, setErr] = useState<string | null>(null);
+	const [done, setDone] = useState<{ matched: number; queued: number; skipped: { name: string; reason: string }[]; whatsappReady: boolean } | null>(null);
+
+	async function send() {
+		setBusy(true);
+		setErr(null);
+		try {
+			setDone(await api('/admin/employees/send-attendance-links', { body: { scope, validMinutes: minutes } }));
+		} catch (x) {
+			setErr(errorText(x));
+		} finally {
+			setBusy(false);
+		}
+	}
+
+	return (
+		<Modal
+			open
+			onClose={onClose}
+			title="Send attendance links on WhatsApp"
+			description="Each employee gets a one-time link that opens the IN / OUT screen. GPS and face checks still apply."
+			footer={done ? <Button onClick={onClose}>Done</Button> : <><Button variant="secondary" onClick={onClose}>Cancel</Button><Button onClick={send} loading={busy}><Send className="size-4" /> Send links</Button></>}
+		>
+			{done ? (
+				<div className="space-y-3 text-[13.5px]">
+					<div className="rounded-xl bg-in-soft px-4 py-3 text-in">
+						<b>{done.queued}</b> of {done.matched} link{done.matched === 1 ? '' : 's'} queued for sending.
+					</div>
+					{!done.whatsappReady && (
+						<div className="rounded-xl bg-warn-soft px-4 py-3 text-warn">
+							WhatsApp is not connected yet, so these messages are only written to the delivery log.{' '}
+							{me.isSuper && <Link href={`${base}/whatsapp`} className="font-medium underline">Connect WhatsApp</Link>}
+						</div>
+					)}
+					{done.skipped.length > 0 && (
+						<div>
+							<div className="mb-1 text-[12.5px] text-muted">Skipped</div>
+							<ul className="max-h-40 space-y-1 overflow-auto text-[13px]">{done.skipped.map((s, i) => <li key={i}>{s.name}: <span className="text-muted">{s.reason}</span></li>)}</ul>
+						</div>
+					)}
+					<Link href={`${base}/messages`} className="inline-block text-[13px] font-medium text-accent hover:underline">Track delivery in Messages →</Link>
+				</div>
+			) : (
+				<div className="space-y-4">
+					<div className="space-y-2">
+						{LINK_SCOPES.map((o) => (
+							<label key={o.value} className={cx('flex cursor-pointer items-start gap-3 rounded-xl border p-3 transition', scope === o.value ? 'border-accent bg-accent-soft/60' : 'border-line hover:bg-surface-2')}>
+								<input type="radio" className="mt-1" checked={scope === o.value} onChange={() => setScope(o.value)} />
+								<span>
+									<span className="block text-[14px] font-medium">{o.label}</span>
+									<span className="block text-[12.5px] text-muted">{o.desc}</span>
+								</span>
+							</label>
+						))}
+					</div>
+					<Field label="Link valid for">
+						<select className="input" value={minutes} onChange={(e) => setMinutes(Number(e.target.value))}>
+							{[15, 30, 60, 120].map((m) => <option key={m} value={m}>{m} minutes</option>)}
+						</select>
+					</Field>
+					{err && <ErrorNote message={err} />}
+				</div>
+			)}
 		</Modal>
 	);
 }

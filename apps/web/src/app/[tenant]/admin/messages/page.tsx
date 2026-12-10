@@ -1,6 +1,7 @@
 'use client';
 
 import { MessageSquareText, RotateCcw } from 'lucide-react';
+import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { Suspense, useState } from 'react';
 import { Badge, Button, Card, CardHeader, Empty, ErrorNote, Loading, Modal, PageHeader, StatusBadge, Tabs, useApiData, useToast } from '@/components/ui';
@@ -36,7 +37,7 @@ interface Integrations {
 
 function Inner() {
 	const params = useSearchParams();
-	const { me } = useAdmin();
+	const { me, base } = useAdmin();
 	const toast = useToast();
 	const [status, setStatus] = useState(params.get('status') ?? '');
 	const [channel, setChannel] = useState('');
@@ -64,7 +65,7 @@ function Inner() {
 						<div className="mt-1 flex items-center gap-2 text-[14px] font-medium">
 							{integ.data.whatsapp.configured ? <Badge tone="in" dot>Cloud API connected</Badge> : integ.data.whatsapp.mode === 'development-log' ? <Badge tone="warn" dot>Development log only</Badge> : <Badge tone="out" dot>Not configured</Badge>}
 						</div>
-						{!integ.data.whatsapp.configured && <p className="mt-2 text-[12px] text-muted">Set WHATSAPP_TOKEN and WHATSAPP_PHONE_NUMBER_ID on the server to send real messages.</p>}
+						<Link href={`${base}/whatsapp`} className="mt-2 inline-block text-[12px] font-medium text-accent hover:underline">{integ.data.whatsapp.configured ? 'Manage WhatsApp settings' : 'Connect WhatsApp →'}</Link>
 					</Card>
 					<Card className="p-4">
 						<div className="text-[12.5px] text-muted">Email (SMTP)</div>

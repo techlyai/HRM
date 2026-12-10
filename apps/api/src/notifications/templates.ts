@@ -16,28 +16,28 @@ export const DEFAULT_TEMPLATES: TemplateDef[] = [
 		channel: 'WHATSAPP',
 		waTemplateName: 'attendance_reminder',
 		description: 'Sent before the shift starts with a one-time attendance link',
-		body: 'Hi {{name}}, your shift at {{company}} starts at {{shift_start}}. Mark your attendance here: {{link}}',
+		body: 'Hi {{name}}, your shift at {{company}} starts at {{shift_start}}. Mark your attendance here: {{link}} This link works only once.',
 	},
 	{
 		key: 'OUT_REMINDER',
 		channel: 'WHATSAPP',
 		waTemplateName: 'attendance_out_reminder',
 		description: 'Sent at shift end with a one-time link to punch OUT',
-		body: 'Hi {{name}}, your shift at {{company}} ends at {{shift_end}}. Punch OUT here: {{link}}',
+		body: 'Hi {{name}}, your shift at {{company}} ends at {{shift_end}}. Punch OUT here: {{link}} This link works only once.',
 	},
 	{
 		key: 'ATTENDANCE_LINK',
 		channel: 'WHATSAPP',
 		waTemplateName: 'attendance_link',
 		description: 'On-demand attendance link requested by the employee',
-		body: 'Hi {{name}}, here is your secure {{company}} attendance link, valid for {{valid_minutes}} minutes: {{link}}',
+		body: 'Hi {{name}}, here is your secure {{company}} attendance link: {{link}} It is valid for {{valid_minutes}} minutes.',
 	},
 	{
 		key: 'REQUEST_DECISION',
 		channel: 'WHATSAPP',
 		waTemplateName: 'request_decision',
 		description: 'Leave / permission / missed punch decision',
-		body: 'Hi {{name}}, your {{request_type}} request for {{period}} was {{decision}}. {{note}}',
+		body: 'Hi {{name}}, your {{request_type}} request for {{period}} was {{decision}}. {{note}} Open the {{company}} employee portal for details.',
 	},
 	{
 		key: 'REQUEST_DECISION',
@@ -68,6 +68,29 @@ export const DEFAULT_TEMPLATES: TemplateDef[] = [
 		body: 'Hi {{name}},\n\n{{inviter}} added you as an admin on {{company}}.\nSign in at {{login_link}} with {{email}}. Your temporary password was shared with you separately by {{inviter}}.\n',
 	},
 ];
+
+/** Example values for every variable, used for the Meta template submission guide and test sends. */
+export const SAMPLE_VARS: Record<string, string> = {
+	name: 'Ravi',
+	company: 'Your Company',
+	shift_start: '09:30',
+	shift_end: '18:30',
+	link: 'https://hr.example.com/company/attend?t=abc123',
+	valid_minutes: '30',
+	request_type: 'leave',
+	period: '12 Dec 2026',
+	decision: 'approved',
+	note: 'Note: enjoy your break.',
+	employee_code: 'EMP0001',
+	portal_link: 'https://hr.example.com/company/portal',
+};
+
+/** Convert a body with {{named}} variables into Meta's positional format ({{1}}, {{2}} ...), in first-use order. */
+export function toMetaTemplate(body: string) {
+	const order = placeholders(body);
+	const text = body.replace(/\{\{\s*([a-z0-9_]+)\s*\}\}/gi, (_, k: string) => `{{${order.indexOf(k) + 1}}}`);
+	return { text, variables: order.map((k, i) => ({ position: i + 1, name: k, sample: SAMPLE_VARS[k] ?? 'sample' })) };
+}
 
 export const TEMPLATE_KEYS = [...new Set(DEFAULT_TEMPLATES.map((t) => t.key))];
 

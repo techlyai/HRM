@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { randomToken, safeEqual, sha256 } from '../common/crypto';
-import { config } from '../config';
+import { WhatsAppConfigService } from '../notifications/whatsapp-config.service';
 import { PrismaService } from '../prisma/prisma.service';
 
 export type LinkCheck =
@@ -16,7 +16,10 @@ const MAX_CODE_TRIES = 5;
  */
 @Injectable()
 export class AttendanceLinkService {
-	constructor(private readonly prisma: PrismaService) {}
+	constructor(
+		private readonly prisma: PrismaService,
+		private readonly waConfig: WhatsAppConfigService,
+	) {}
 
 	async create(
 		tenant: { id: string; slug: string },
@@ -27,7 +30,7 @@ export class AttendanceLinkService {
 		const token = randomToken(32);
 		const expiresAt = new Date(Date.now() + ttlMinutes * 60_000);
 		await tx.attendanceToken.create({ data: { tenantId: tenant.id, employeeId, tokenHash: sha256(token), expiresAt } });
-		return { token, expiresAt, url: `${config().APP_PUBLIC_URL}/${tenant.slug}/attend?t=${token}` };
+		return { token, expiresAt, url: `${await this.waConfig.publicUrl(tenant.id)}/${tenant.slug}/attend?t=${token}` };
 	}
 
 	/** Validate the token + employee code and consume the token atomically. */
