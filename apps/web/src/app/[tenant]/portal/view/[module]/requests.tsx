@@ -92,7 +92,7 @@ export function RequestModule({ kind }: { kind: Kind }) {
 	return (
 		<div className="space-y-5">
 			{balances.data && balances.data.length > 0 && (
-				<div className="-mx-4 flex gap-3 overflow-x-auto px-4 pb-1">
+				<div className="-mx-4 flex gap-3 overflow-x-auto px-4 pb-1 sm:mx-0 sm:grid sm:grid-cols-3 sm:overflow-visible sm:px-0 lg:grid-cols-4">
 					{balances.data.map((b) => (
 						<div key={b.id} className="card min-w-[130px] shrink-0 p-4">
 							<div className="text-[12px] text-muted">{b.name}</div>
@@ -103,6 +103,8 @@ export function RequestModule({ kind }: { kind: Kind }) {
 				</div>
 			)}
 
+			<div className="grid gap-5 lg:grid-cols-[minmax(0,400px)_minmax(0,1fr)] lg:items-start">
+			<div>
 			{!open ? (
 				<Button className="h-12 w-full" onClick={() => setOpen(true)}><Plus className="size-4" /> New request</Button>
 			) : (
@@ -154,6 +156,7 @@ export function RequestModule({ kind }: { kind: Kind }) {
 					</div>
 				</form>
 			)}
+			</div>
 
 			<div>
 				<div className="eyebrow mb-2">Your requests</div>
@@ -182,6 +185,7 @@ export function RequestModule({ kind }: { kind: Kind }) {
 						})}
 					</div>
 				)}
+			</div>
 			</div>
 		</div>
 	);

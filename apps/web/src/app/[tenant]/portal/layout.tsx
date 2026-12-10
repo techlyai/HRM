@@ -42,7 +42,6 @@ export default function PortalLayout({ children }: { children: ReactNode }) {
 		setState('login');
 	}
 
-	const wide = pathname === base;
 	const nav = [
 		{ href: base, label: 'Home', icon: Home, on: true },
 		{ href: `${base}/view`, label: 'View', icon: LayoutGrid, on: true },
@@ -56,7 +55,7 @@ export default function PortalLayout({ children }: { children: ReactNode }) {
 		<PortalCtx.Provider value={{ me, reload: load, base }}>
 			<div className="min-h-dvh bg-bg">
 				<header className="sticky top-0 z-20 border-b border-line bg-bg/85 backdrop-blur">
-					<div className={cx('mx-auto flex h-14 items-center gap-2.5 px-4', wide ? 'max-w-5xl' : 'max-w-lg')}>
+					<div className={'mx-auto flex h-14 max-w-5xl items-center gap-2.5 px-4'}>
 						<Link href={base} className="flex min-w-0 items-center gap-2.5">
 							<Logo size={26} />
 							<span className="truncate text-[14px] font-semibold">{me.tenant.name}</span>
@@ -80,7 +79,7 @@ export default function PortalLayout({ children }: { children: ReactNode }) {
 						</div>
 					</div>
 				</header>
-				<main className={cx('mx-auto px-4 pt-5 pb-28 lg:pb-16', wide ? 'max-w-5xl' : 'max-w-lg')}>{children}</main>
+				<main className={'mx-auto max-w-5xl px-4 pt-5 pb-28 lg:pb-16'}>{children}</main>
 				<nav className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">
 					<div className="mx-auto flex max-w-lg">
 						{nav.map((n) => (

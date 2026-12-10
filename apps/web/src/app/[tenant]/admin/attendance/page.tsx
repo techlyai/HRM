@@ -191,26 +191,24 @@ export default function AttendancePage() {
 			/>
 
 			<Card className="mb-4 p-3">
-				<div className="flex flex-wrap items-center gap-2">
-					<div className="flex flex-wrap gap-1 rounded-xl bg-surface-2 p-1">
-						{PRESETS.map((p) => (
-							<button
-								key={p.key}
-								onClick={() => choose(p.key)}
-								className={cx('h-8 rounded-lg px-3 text-[13px] font-medium transition', preset === p.key ? 'bg-surface text-ink shadow-sm' : 'text-muted hover:text-ink')}
-							>
-								{p.label}
-							</button>
-						))}
+				<div className="flex flex-wrap items-center gap-3">
+					<div className="flex min-w-0 items-center gap-2.5">
+						<span className="grid size-9 place-items-center rounded-xl bg-accent-soft text-accent"><CalendarRange className="size-4" /></span>
+						<div className="min-w-0">
+							<div className="text-[11px] font-medium tracking-[0.08em] text-muted uppercase">{PRESETS.find((p) => p.key === preset)?.label ?? 'Custom'}</div>
+							<div className="truncate text-[14px] font-semibold">{rangeLabel}</div>
+						</div>
 					</div>
-					<div className="flex items-center gap-2">
+					<div className="ml-auto flex flex-wrap items-center justify-end gap-2">
 						<label className="text-[12px] font-medium text-muted" htmlFor="att-from">From</label>
 						<input id="att-from" type="date" className="input h-9 w-auto" value={range.from} max={todayIso()} onChange={(e) => (setPreset('custom'), setCustom('from', e.target.value))} />
 						<label className="text-[12px] font-medium text-muted" htmlFor="att-to">To</label>
 						<input id="att-to" type="date" className="input h-9 w-auto" value={range.to} max={todayIso()} onChange={(e) => (setPreset('custom'), setCustom('to', e.target.value))} />
-					</div>
-					<div className="ml-auto flex items-center gap-1.5 text-[13px] text-muted">
-						<CalendarRange className="size-4" /> {rangeLabel}
+						<select aria-label="Period" className="input h-9 w-auto min-w-36 cursor-pointer pr-8 font-medium" value={preset} onChange={(e) => choose(e.target.value as PresetKey)}>
+							{PRESETS.map((p) => (
+								<option key={p.key} value={p.key}>{p.label}</option>
+							))}
+						</select>
 					</div>
 				</div>
 			</Card>

@@ -22,20 +22,20 @@ export default function ViewHub() {
 	const list = MODULES.filter((m) => me.modules[m.key].enabled);
 	return (
 		<div className="rise">
-			<BackHeader title="View" />
+			<BackHeader title="View" subtitle="Requests, attendance records and your details" />
 			{list.length === 0 ? (
 				<p className="text-[14px] text-muted">No modules are enabled for your company yet.</p>
 			) : (
-				<div className="card divide-y divide-line overflow-hidden">
+				<div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
 					{list.map((m) => (
-						<Link key={m.slug} href={`${base}/view/${m.slug}`} className="flex items-center gap-4 px-4 py-4 transition active:bg-surface-2">
-							<span className="grid size-11 place-items-center rounded-2xl bg-accent-soft text-accent"><m.icon className="size-5" strokeWidth={1.8} /></span>
-							<span className="min-w-0 flex-1">
-								<span className="block text-[15px] font-medium">{m.label}</span>
-								<span className="block text-[12.5px] text-muted">{m.desc}</span>
+						<Link key={m.slug} href={`${base}/view/${m.slug}`} className="card group relative flex flex-col gap-3 p-4 transition hover:-translate-y-0.5 hover:shadow-lg active:scale-[0.98]">
+							<span className="grid size-11 place-items-center rounded-2xl bg-accent-soft text-accent transition group-hover:bg-accent group-hover:text-accent-ink"><m.icon className="size-5" strokeWidth={1.8} /></span>
+							<span>
+								<span className="block text-[14.5px] leading-snug font-semibold">{m.label}</span>
+								<span className="mt-0.5 block text-[12px] leading-snug text-muted">{m.desc}</span>
 							</span>
-							{m.key === 'notifications' && me.unreadNotifications > 0 && <span className="num rounded-full bg-out px-2 py-0.5 text-[11px] text-white">{me.unreadNotifications}</span>}
-							<ChevronRight className="size-4 text-muted" />
+							{m.key === 'notifications' && me.unreadNotifications > 0 && <span className="num absolute top-3 right-3 rounded-full bg-out px-2 py-0.5 text-[11px] text-white">{me.unreadNotifications}</span>}
+							<ChevronRight className="absolute right-3 bottom-4 size-4 text-muted opacity-0 transition group-hover:opacity-100" />
 						</Link>
 					))}
 				</div>

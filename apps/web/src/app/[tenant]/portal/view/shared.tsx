@@ -1,17 +1,21 @@
 'use client';
 
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, LucideIcon } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
 import { CustomField, usePortal } from '@/components/portal-context';
 import { Field } from '@/components/ui';
 
-export function BackHeader({ title, to }: { title: string; to?: string }) {
+export function BackHeader({ title, to, subtitle, icon: Icon }: { title: string; to?: string; subtitle?: string; icon?: LucideIcon }) {
 	const { base } = usePortal();
 	return (
-		<div className="mb-5 flex items-center gap-2">
-			<Link href={to ?? base} className="btn btn-ghost btn-sm -ml-2 px-2" aria-label="Back"><ArrowLeft className="size-5" /></Link>
-			<h1 className="text-[22px] font-semibold tracking-[-0.02em]">{title}</h1>
+		<div className="mb-6 flex items-center gap-3">
+			<Link href={to ?? base} className="grid size-10 shrink-0 place-items-center rounded-xl border border-line bg-surface text-ink-2 transition hover:bg-surface-2" aria-label="Back"><ArrowLeft className="size-[18px]" /></Link>
+			{Icon && <span className="hidden size-10 shrink-0 place-items-center rounded-xl bg-accent-soft text-accent sm:grid"><Icon className="size-5" strokeWidth={1.8} /></span>}
+			<div className="min-w-0">
+				<h1 className="truncate text-[22px] leading-tight font-semibold tracking-[-0.02em]">{title}</h1>
+				{subtitle && <p className="truncate text-[12.5px] text-muted">{subtitle}</p>}
+			</div>
 		</div>
 	);
 }
