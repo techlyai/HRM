@@ -69,38 +69,83 @@ function HistoryView() {
 	if (error) return <ErrorNote message={error} />;
 	if (!data) return <Loading />;
 	const days = data.days.filter((d) => !['UPCOMING', 'NOT_STARTED'].includes(d.status));
+	const present = days.filter((d) => d.status === 'PRESENT' || d.status === 'INCOMPLETE').length;
+	const absent = days.filter((d) => d.status === 'ABSENT').length;
+	const late = days.filter((d) => d.isLate).length;
+	const worked = days.reduce((a, d) => a + d.workedMinutes, 0);
 	return (
-		<div className="card mx-auto max-w-3xl divide-y divide-line overflow-hidden">
-			{days.length === 0 && <Empty title="No attendance yet" />}
-			{days.map((d) => {
-				const evs = data.events.filter((e) => e.workDate === d.date);
-				return (
-					<div key={d.date}>
-						<button className="flex w-full items-center gap-3 px-4 py-3.5 text-left" onClick={() => setOpen(open === d.date ? null : d.date)}>
-							<div className="w-14 text-center">
-								<div className="num text-[20px] leading-none font-medium">{d.date.slice(8)}</div>
-								<div className="text-[11px] text-muted">{fmtDate(d.date, { weekday: 'short' })}</div>
-							</div>
-							<div className="min-w-0 flex-1">
-								<div className="num text-[13.5px]">{d.firstIn ? `${fmtTime(d.firstIn, data.timezone)} → ${fmtTime(d.lastOut, data.timezone)}` : '—'}</div>
-								<div className="text-[12px] text-muted">{d.workedMinutes ? hm(d.workedMinutes) : ''}{d.isLate ? ` · late ${d.lateMinutes}m` : ''}</div>
-							</div>
-							<StatusBadge status={d.status} />
-						</button>
-						{open === d.date && evs.length > 0 && (
-							<ul className="space-y-1.5 bg-surface-2/50 px-4 py-3 text-[12.5px]">
-								{evs.map((e) => (
-									<li key={e.id} className="flex items-start gap-2">
-										<span className={cx('num w-10 font-medium', e.type === 'IN' ? 'text-in' : 'text-out')}>{e.type}</span>
-										<span className="num w-14">{fmtTime(e.effectiveTime, data.timezone)}</span>
-										<span className="flex-1 text-muted">{e.voidsEventId ? 'Voided by admin' : e.accepted ? (e.source === 'PORTAL' ? 'Marked' : titleCase(e.source)) : e.rejectReason}</span>
-									</li>
-								))}
-							</ul>
-						)}
+		<div className="space-y-4">
+			<div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+				{[
+					['Days present', String(present), 'text-in', 'bg-in-soft'],
+					['Absent', String(absent), 'text-out', 'bg-out-soft'],
+					['Late arrivals', String(late), 'text-warn', 'bg-warn-soft'],
+					['Hours worked', hm(worked), 'text-info', 'bg-info-soft'],
+				].map(([l, v, c, bg]) => (
+					<div key={l} className={cx('rounded-2xl p-4', bg)}>
+						<div className={cx('num text-[24px] leading-none font-semibold', c)}>{v}</div>
+						<div className={cx('mt-1.5 text-[12px] font-medium opacity-80', c)}>{l}</div>
 					</div>
-				);
-			})}
+				))}
+			</div>
+			<div className="card overflow-hidden">
+				<div className="hidden grid-cols-[120px_130px_1fr_1fr_1fr_100px_32px] gap-3 border-b border-line bg-surface-2/50 px-5 py-2.5 text-[11px] font-medium tracking-[0.06em] text-muted uppercase sm:grid">
+					<span>Date</span><span>Status</span><span>Check in</span><span>Check out</span><span>Worked</span><span>Late</span><span />
+				</div>
+				{days.length === 0 && <Empty title="No attendance yet" />}
+				<div className="divide-y divide-line">
+					{days.map((d) => {
+						const evs = data.events.filter((e) => e.workDate === d.date);
+						const isOpen = open === d.date;
+						return (
+							<div key={d.date}>
+								<button className={cx('w-full px-4 py-3.5 text-left transition hover:bg-surface-2/50 sm:px-5', isOpen && 'bg-surface-2/50')} onClick={() => setOpen(isOpen ? null : d.date)}>
+									{/* mobile */}
+									<div className="flex items-center gap-3 sm:hidden">
+										<div className="w-12 shrink-0 rounded-xl bg-surface-2 py-1.5 text-center">
+											<div className="num text-[18px] leading-none font-semibold">{d.date.slice(8)}</div>
+											<div className="text-[10.5px] text-muted">{fmtDate(d.date, { weekday: 'short' })}</div>
+										</div>
+										<div className="min-w-0 flex-1">
+											<div className="num text-[13.5px]">{d.firstIn ? `${fmtTime(d.firstIn, data.timezone)} → ${fmtTime(d.lastOut, data.timezone)}` : '—'}</div>
+											<div className="text-[12px] text-muted">{d.workedMinutes ? hm(d.workedMinutes) : ''}{d.isLate ? ` · late ${d.lateMinutes}m` : ''}</div>
+										</div>
+										<StatusBadge status={d.status} />
+									</div>
+									{/* desktop */}
+									<div className="hidden grid-cols-[120px_130px_1fr_1fr_1fr_100px_32px] items-center gap-3 text-[13.5px] sm:grid">
+										<span><span className="font-medium">{fmtDate(d.date, { day: 'numeric', month: 'short' })}</span> <span className="text-muted">{fmtDate(d.date, { weekday: 'short' })}</span></span>
+										<span><StatusBadge status={d.status} /></span>
+										<span className="num">{fmtTime(d.firstIn, data.timezone)}</span>
+										<span className="num">{fmtTime(d.lastOut, data.timezone)}</span>
+										<span className="num">{d.workedMinutes ? hm(d.workedMinutes) : '—'}</span>
+										<span className={cx('num', d.isLate ? 'text-warn' : 'text-muted')}>{d.isLate ? `${d.lateMinutes}m` : '—'}</span>
+										<ChevronRight className={cx('size-4 text-muted transition', isOpen && 'rotate-90')} />
+									</div>
+								</button>
+								{isOpen && (
+									<div className="bg-surface-2/50 px-4 pb-4 sm:px-5">
+										{evs.length === 0 ? (
+											<p className="text-[12.5px] text-muted">No punches recorded for this day.</p>
+										) : (
+											<ol className="relative space-y-2.5 border-l-2 border-line pl-4 text-[12.5px]">
+												{evs.map((e) => (
+													<li key={e.id} className="relative flex flex-wrap items-center gap-x-3">
+														<span className={cx('absolute -left-[23px] size-3 rounded-full ring-2 ring-surface', !e.accepted ? 'bg-muted' : e.type === 'IN' ? 'bg-in' : 'bg-out')} />
+														<span className={cx('num w-9 font-semibold', e.type === 'IN' ? 'text-in' : 'text-out')}>{e.type}</span>
+														<span className="num w-12">{fmtTime(e.effectiveTime, data.timezone)}</span>
+														<span className={cx('flex-1', e.accepted ? 'text-muted' : 'text-out')}>{e.voidsEventId ? 'Voided by admin' : e.accepted ? (e.source === 'PORTAL' ? 'Marked from portal' : titleCase(e.source)) : e.rejectReason}</span>
+													</li>
+												))}
+											</ol>
+										)}
+									</div>
+								)}
+							</div>
+						);
+					})}
+				</div>
+			</div>
 		</div>
 	);
 }
