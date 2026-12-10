@@ -3,7 +3,7 @@ import { OutboundMessage } from '@prisma/client';
 import nodemailer, { Transporter } from 'nodemailer';
 import { config } from '../config';
 import { placeholders } from './templates';
-import { WhatsAppConfigService } from './whatsapp-config.service';
+import { ResolvedWhatsApp, WhatsAppConfigService } from './whatsapp-config.service';
 
 export interface SendResult {
 	provider: string;
@@ -50,7 +50,8 @@ export class WhatsAppDriver implements MessageDriver {
 	/** Call the Graph API with this tenant's credentials. */
 	async graph<T>(tenantId: string, path: string, init: { method?: 'GET' | 'POST'; body?: unknown } = {}): Promise<T> {
 		const c = await this.cfg.resolve(tenantId);
-		if (c.source === 'none') throw new NotConfiguredError('WhatsApp is not connected. Add the access token and Phone number ID in Settings → WhatsApp.');
+		if (c.source === 'none') throw new NotConfiguredError('WhatsApp is not connected. Add the keys in Settings → WhatsApp.');
+		if (c.provider !== 'meta') throw new NotConfiguredError('This check is only available when connected to Meta directly.');
 		const res = await fetch(`https://graph.facebook.com/${c.apiVersion}/${path}`, {
 			method: init.method ?? 'GET',
 			headers: { Authorization: `Bearer ${c.token}`, 'Content-Type': 'application/json' },
@@ -69,6 +70,7 @@ export class WhatsAppDriver implements MessageDriver {
 	/** Send a template (or plain text) message directly; used by the queue and by the admin "send test" button. */
 	async sendRaw(tenantId: string, to: string, wa: { name: string; language: string; params: string[] } | { text: string }): Promise<string> {
 		const c = await this.cfg.resolve(tenantId);
+		if (c.provider === 'msg91') return this.sendMsg91(c, to, wa);
 		const payload =
 			'name' in wa
 				? {
@@ -86,6 +88,56 @@ export class WhatsAppDriver implements MessageDriver {
 		const id = json.messages?.[0]?.id;
 		if (!id) throw new Error('WhatsApp API returned no message id');
 		return id;
+	}
+
+	/**
+	 * MSG91 WhatsApp (bulk template API). Body variables are named body_1, body_2 ... in template order.
+	 * MSG91 only sends business-initiated messages from approved templates, so plain text is refused here.
+	 */
+	private async sendMsg91(c: ResolvedWhatsApp, to: string, wa: { name: string; language: string; params: string[] } | { text: string }): Promise<string> {
+		if (!c.authKey || !c.integratedNumber) throw new NotConfiguredError('MSG91 is not connected. Add the auth key and WhatsApp number in Settings → WhatsApp.');
+		if (!('name' in wa)) throw new NotConfiguredError('MSG91 can only send approved templates. Give this message a WhatsApp template name.');
+		const components = Object.fromEntries(wa.params.map((value, i) => [`body_${i + 1}`, { type: 'text', value }]));
+		const body = {
+			integrated_number: c.integratedNumber,
+			content_type: 'template',
+			payload: {
+				messaging_product: 'whatsapp',
+				type: 'template',
+				template: {
+					name: wa.name,
+					language: { code: wa.language, policy: 'deterministic' },
+					namespace: null,
+					to_and_components: [{ to: [to.replace(/[^\d]/g, '')], components }],
+				},
+			},
+		};
+		const res = await fetch(c.msg91Url, {
+			method: 'POST',
+			headers: { authkey: c.authKey, 'Content-Type': 'application/json', Accept: 'application/json' },
+			body: JSON.stringify(body),
+			signal: AbortSignal.timeout(15000),
+		});
+		const text = await res.text();
+		let json: { status?: string; type?: string; hasError?: boolean; errors?: unknown; message?: unknown; request_id?: string; data?: unknown } = {};
+		try {
+			json = JSON.parse(text);
+		} catch {
+			/* non-JSON reply */
+		}
+		const failed = !res.ok || json.hasError === true || json.status === 'fail' || json.type === 'error';
+		if (failed) {
+			const detail = json.errors ?? json.message ?? (text.slice(0, 300) || res.statusText);
+			const hint =
+				res.status === 401 || /auth/i.test(JSON.stringify(detail))
+					? ' Check the MSG91 auth key (MSG91 panel → Authkey).'
+					: /template/i.test(JSON.stringify(detail))
+						? ' Check that the template name and language match the approved template in the MSG91 panel.'
+						: '';
+			throw new WhatsAppApiError(`MSG91 ${res.status}: ${typeof detail === 'string' ? detail : JSON.stringify(detail)}.${hint}`, res.status, null);
+		}
+		const id = json.request_id ?? (typeof json.data === 'string' ? json.data : null) ?? `msg91-${Date.now()}`;
+		return String(id);
 	}
 
 	async send(msg: OutboundMessage, wa?: { name: string; language: string; bodyTemplate: string }): Promise<SendResult> {
@@ -106,7 +158,7 @@ export class WhatsAppDriver implements MessageDriver {
 					params: placeholders(wa.bodyTemplate).map((k) => String(vars[k] ?? '-')),
 				})
 			: await this.sendRaw(msg.tenantId, msg.recipient, { text: msg.body });
-		return { provider: 'whatsapp-cloud', providerMessageId: id };
+		return { provider: c.provider === 'msg91' ? 'msg91' : 'whatsapp-cloud', providerMessageId: id };
 	}
 }
 

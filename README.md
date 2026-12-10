@@ -49,12 +49,19 @@ The script refuses to run with `NODE_ENV=production`.
 npm test          # 75 unit + integration tests against the hrm_test database
 ```
 
-## WhatsApp Cloud API setup
+## Deploying
+On Dokploy: **Create Service → Compose** with `docker-compose.prod.yml`, domain on service `web` port 3000. Step by step: [`docs/12-deploy-dokploy.md`](docs/12-deploy-dokploy.md).
+
+## WhatsApp setup
 Everything is built; connecting only needs keys from Meta, pasted in **Admin → WhatsApp** (Super Admin). No code or server-file changes and no restart.
 
-1. Create a Meta Business account, a WhatsApp app in Meta for Developers, a phone number and a permanent System User token.
-2. Admin → **WhatsApp** → paste the Phone number ID, WhatsApp Business Account ID, access token, app secret and the public HTTPS address of the app. Secrets are stored encrypted.
-3. Press **Verify connection**, create the five templates exactly as shown on that page (body, `{{1}}` order and sample values are listed with copy buttons), then **Send test**.
+Two ways to connect, picked on that page:
+- **MSG91** (easiest): buy WhatsApp from MSG91, connect the number in their panel, paste the **auth key** and the number.
+- **Meta directly**: Meta Business account, WhatsApp app, permanent System User token; paste the Phone number ID, WhatsApp Business Account ID, token and app secret.
+
+1. Choose the provider and paste the keys plus the public HTTPS address of the app. Secrets are stored encrypted.
+2. (Meta only) press **Verify connection**.
+3. Create the five templates exactly as shown on that page (body, `{{1}}` order and sample values are listed with copy buttons), then **Send test**.
 4. Optional: paste the callback URL and verify token shown there into Meta's webhook settings for Delivered/Read receipts.
 
 Full guide: [`docs/11-whatsapp-setup.md`](docs/11-whatsapp-setup.md). The `.env` values (`WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN`, `APP_PUBLIC_URL`) still work as a fallback.

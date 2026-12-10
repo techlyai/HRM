@@ -7,7 +7,7 @@ import { config } from '../config';
 import { NotConfiguredError, WhatsAppApiError, WhatsAppDriver } from '../notifications/drivers';
 import { NotificationsService } from '../notifications/notifications.service';
 import { DEFAULT_TEMPLATES, render, SAMPLE_VARS, toMetaTemplate } from '../notifications/templates';
-import { WhatsAppConfigService } from '../notifications/whatsapp-config.service';
+import { MSG91_DEFAULT_URL, WhatsAppConfigService } from '../notifications/whatsapp-config.service';
 import { PrismaService } from '../prisma/prisma.service';
 
 const isLocal = (url: string) => /\/\/(localhost|127\.|0\.0\.0\.0|10\.|192\.168\.)/.test(url) || url.startsWith('http://');
@@ -62,6 +62,12 @@ export class IntegrationsController {
 		return {
 			connected: r.source !== 'none',
 			source: r.source,
+			provider: r.provider,
+			integratedNumber: pub.integratedNumber ?? null,
+			msg91Url: pub.msg91Url ?? null,
+			msg91DefaultUrl: MSG91_DEFAULT_URL,
+			authKeySet: !!sec.authKey,
+			authKeyHint: sec.authKey ? `••••${sec.authKey.slice(-4)}` : null,
 			enabled: r.enabled,
 			mode: config().NODE_ENV === 'production' ? 'production' : 'development',
 			phoneNumberId: pub.phoneNumberId ?? (r.source === 'env' ? r.phoneNumberId : null),
@@ -87,6 +93,10 @@ export class IntegrationsController {
 		const input = parse(
 			z.object({
 				enabled: z.boolean(),
+				provider: z.enum(['meta', 'msg91']).default('meta'),
+				authKey: z.string().trim().min(10, 'That MSG91 auth key looks too short').max(200).optional().or(z.literal('')),
+				integratedNumber: z.preprocess((v) => (typeof v === 'string' ? v.replace(/[\s()-]/g, '') : v), z.string().regex(/^(\+?\d{10,15})?$/, 'Enter the WhatsApp number with country code, e.g. 919876543210')).optional(),
+				msg91Url: z.string().trim().url().startsWith('https://', 'Use the https:// address MSG91 gives').optional().or(z.literal('')),
 				phoneNumberId: z.string().trim().regex(/^\d{5,30}$/, 'Phone number ID is the long number from WhatsApp → API Setup (digits only)').optional().or(z.literal('')),
 				businessAccountId: z.string().trim().regex(/^\d{5,30}$/, 'WhatsApp Business Account ID is digits only').optional().or(z.literal('')),
 				apiVersion: z.string().trim().regex(/^v\d{2}\.\d$/, 'API version looks like v21.0').optional().or(z.literal('')),
@@ -99,8 +109,8 @@ export class IntegrationsController {
 		);
 		await this.cfg.save(a.tenantId, a.user.id, input);
 		// Never write secrets to the audit log; only record that they changed.
-		const { token, appSecret, ...visible } = input;
-		await this.audit.admin(a, ctx, { action: 'integration.whatsapp.update', entity: 'Integration', entityId: 'whatsapp', after: { ...visible, tokenChanged: !!token, appSecretChanged: !!appSecret } });
+		const { token, appSecret, authKey, ...visible } = input;
+		await this.audit.admin(a, ctx, { action: 'integration.whatsapp.update', entity: 'Integration', entityId: 'whatsapp', after: { ...visible, tokenChanged: !!token, appSecretChanged: !!appSecret, authKeyChanged: !!authKey } });
 		return this.whatsapp(a);
 	}
 
@@ -118,7 +128,10 @@ export class IntegrationsController {
 	@Post('whatsapp/verify')
 	async verify(@Admin() a: AdminSession) {
 		const r = await this.cfg.resolve(a.tenantId);
-		if (r.source === 'none') throw new BadRequestException('Save the access token and Phone number ID first.');
+		if (r.source === 'none') throw new BadRequestException('Save the keys first.');
+		if (r.provider === 'msg91') {
+			return { ok: true, provider: 'msg91', note: `MSG91 keys are saved for number ${r.integratedNumber}. MSG91 has no separate connection check: use “Send test” with an approved template to confirm.` };
+		}
 		try {
 			const phone = await this.wa.graph<{ display_phone_number?: string; verified_name?: string; quality_rating?: string; code_verification_status?: string; name_status?: string; messaging_limit_tier?: string }>(
 				a.tenantId,
@@ -147,13 +160,14 @@ export class IntegrationsController {
 	async test(@Admin() a: AdminSession, @ReqCtx() ctx: RequestContext, @Body() body: unknown) {
 		const input = parse(
 			z.object({
-				to: z.string().trim().regex(/^\+?\d{10,15}$/, 'Enter the number with country code, e.g. +919876543210'),
+				to: z.preprocess((v) => (typeof v === 'string' ? v.replace(/[\s()-]/g, '') : v), z.string().regex(/^\+?\d{10,15}$/, 'Enter the number with country code, e.g. +919876543210')),
 				template: z.string().regex(/^(hello_world|[A-Z_]+)$/),
 			}),
 			body,
 		);
 		const r = await this.cfg.resolve(a.tenantId);
-		if (r.source === 'none') throw new BadRequestException('Save the access token and Phone number ID first.');
+		if (r.source === 'none') throw new BadRequestException('Save the keys first.');
+		if (input.template === 'hello_world' && r.provider === 'msg91') throw new BadRequestException('hello_world is a Meta sample. With MSG91, choose one of your approved templates.');
 		const tenant = await this.prisma.tenant.findUniqueOrThrow({ where: { id: a.tenantId } });
 		let wa: { name: string; language: string; params: string[] };
 		if (input.template === 'hello_world') {

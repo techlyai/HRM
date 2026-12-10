@@ -14,6 +14,25 @@ Everything is already built. Until WhatsApp is connected, messages are written t
 
 ---
 
+## Option A (easiest): MSG91
+
+MSG91 is an Indian WhatsApp provider ("BSP"). You buy a plan from them, they help get the number approved by Meta, and you get one **auth key**. No Meta developer app, no tokens to renew.
+
+1. Sign up at <https://msg91.com> → buy the **WhatsApp** product.
+2. In the MSG91 panel → **WhatsApp → Numbers → Add number**. Follow their steps (Facebook login, business details, OTP to the number). The number must not be in use on the normal WhatsApp app.
+3. **Create the 5 templates** in MSG91 → WhatsApp → **Templates**. Use exactly the names, category (**Utility**), language and body shown in **Admin → WhatsApp → step 3**. Wait for "Approved".
+4. Copy your **auth key**: MSG91 panel → your profile (top right) → **Authkey**.
+5. In the HRMS: **Admin → WhatsApp** → choose **MSG91** → paste the auth key and the WhatsApp number with country code (`91XXXXXXXXXX`) → **Save keys**.
+6. **Send test** to your own number with one of the approved templates.
+
+Delivery receipts: MSG91 shows delivered / read in its own panel (**WhatsApp → Logs**). The HRMS marks a message *Sent* when MSG91 accepts it.
+
+If MSG91 support gives you a different send address for your account, put it in **Advanced → MSG91 send endpoint**.
+
+The rest of this guide (sections 1–9) is **Option B: Meta directly**. Skip it if you use MSG91.
+
+---
+
 ## 1. Meta Business account
 
 1. Go to <https://business.facebook.com> and create a business account for the company (or use the existing one).

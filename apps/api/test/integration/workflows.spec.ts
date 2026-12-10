@@ -376,6 +376,32 @@ describe('WhatsApp connection from the admin UI', () => {
 		expect((await md.get('/api/admin/integrations/whatsapp')).body.connected).toBe(false);
 	});
 
+	it('sends through MSG91 when that provider is chosen', async () => {
+		const save = await md.put('/api/admin/integrations/whatsapp', { enabled: true, provider: 'msg91', authKey: 'msg91-auth-key-123456', integratedNumber: '+91 98765 43210' });
+		expect(save.body.message ?? save.status).toBe(200);
+		expect(save.body).toMatchObject({ connected: true, provider: 'msg91', integratedNumber: '919876543210', authKeyHint: '••••3456' });
+		expect(JSON.stringify(save.body)).not.toContain('msg91-auth-key-123456');
+		const spy = jest.spyOn(global, 'fetch').mockResolvedValue(new Response(JSON.stringify({ status: 'success', hasError: false, request_id: 'req-77' }), { status: 200 }));
+		const res = await md.post('/api/admin/integrations/whatsapp/test', { to: '+919800000001', template: 'ATTENDANCE_LINK' });
+		expect(res.body).toMatchObject({ ok: true, messageId: 'req-77', template: 'attendance_link' });
+		const [url, init] = spy.mock.calls[0] as [string, RequestInit];
+		expect(url).toContain('msg91.com');
+		expect((init.headers as Record<string, string>).authkey).toBe('msg91-auth-key-123456');
+		const body = JSON.parse(String(init.body));
+		expect(body.integrated_number).toBe('919876543210');
+		const t = body.payload.template;
+		expect(t.name).toBe('attendance_link');
+		expect(t.to_and_components[0].to).toEqual(['919800000001']);
+		expect(Object.keys(t.to_and_components[0].components)).toEqual(['body_1', 'body_2', 'body_3', 'body_4']);
+		spy.mockResolvedValue(new Response(JSON.stringify({ hasError: true, errors: 'Invalid authkey' }), { status: 401 }));
+		const bad = await md.post('/api/admin/integrations/whatsapp/test', { to: '+919800000001', template: 'ATTENDANCE_LINK' });
+		expect(bad.body.ok).toBe(false);
+		expect(bad.body.error).toMatch(/auth key/);
+		spy.mockRestore();
+		expect((await md.post('/api/admin/integrations/whatsapp/test', { to: '+919800000001', template: 'hello_world' })).status).toBe(400);
+		await md.del('/api/admin/integrations/whatsapp');
+	});
+
 	it('bulk-sends one-time attendance links to employees who have not checked in', async () => {
 		const a = await createEmployee(md, org);
 		const b = await createEmployee(md, org);

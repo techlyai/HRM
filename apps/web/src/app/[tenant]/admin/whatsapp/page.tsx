@@ -21,6 +21,12 @@ interface TemplateInfo {
 interface WaSettings {
 	connected: boolean;
 	source: 'settings' | 'env' | 'none';
+	provider: 'meta' | 'msg91';
+	integratedNumber: string | null;
+	msg91Url: string | null;
+	msg91DefaultUrl: string;
+	authKeySet: boolean;
+	authKeyHint: string | null;
 	enabled: boolean;
 	mode: 'production' | 'development';
 	phoneNumberId: string | null;
@@ -41,6 +47,7 @@ interface WaSettings {
 interface VerifyResult {
 	ok: boolean;
 	error?: string;
+	note?: string;
 	phone?: { display_phone_number?: string; verified_name?: string; quality_rating?: string; name_status?: string; messaging_limit_tier?: string };
 	templates?: { name: string; status: string; language: string }[] | null;
 	templatesError?: string | null;
@@ -72,13 +79,21 @@ export default function WhatsAppPage() {
 	const approved = new Map((verify?.templates ?? []).map((t) => [`${t.name}`, t.status]));
 	const needed = data.templates.filter((t) => t.active && t.name);
 	const allApproved = verify?.templates ? needed.every((t) => approved.get(t.name!) === 'APPROVED') : false;
-	const steps: { done: boolean; label: string; hint: string }[] = [
+	const msg91 = data.provider === 'msg91';
+	const steps: { done: boolean; label: string; hint: string }[] = msg91
+		? [
+				{ done: data.connected, label: 'MSG91 auth key and WhatsApp number saved', hint: 'Step 1 below' },
+				{ done: tested, label: 'Templates approved in MSG91', hint: 'Create them in the MSG91 panel (step 3), then send a test' },
+				{ done: data.publicUrlReachable, label: 'Public web address set', hint: 'Links must open on employees’ phones, not localhost' },
+				{ done: tested, label: 'Test message received', hint: 'Step 2' },
+			]
+		: [
 		{ done: data.connected, label: 'Access token and Phone number ID saved', hint: 'Section 1 below' },
 		{ done: !!verify?.ok, label: 'Connection verified with Meta', hint: 'Press “Verify connection”' },
 		{ done: allApproved, label: 'Message templates approved', hint: data.businessAccountId ? 'Create them in WhatsApp Manager (section 4)' : 'Add the WhatsApp Business Account ID to check this' },
 		{ done: data.publicUrlReachable, label: 'Public web address set', hint: 'Links must open on employees’ phones, not localhost' },
 		{ done: tested, label: 'Test message received', hint: 'Section 2' },
-	];
+			];
 
 	return (
 		<>
@@ -101,7 +116,7 @@ export default function WhatsAppPage() {
 				<div className="space-y-5">
 					<CredentialsCard data={data} onSaved={(d) => (setData(d), setVerify(null), toast('ok', 'WhatsApp settings saved'))} onRemoved={() => (reload(), setVerify(null))} />
 					<VerifyTestCard data={data} verify={verify} verifying={verifying} onVerify={runVerify} onTested={() => setTested(true)} />
-					<WebhookCard data={data} />
+					{!msg91 && <WebhookCard data={data} />}
 					<TemplatesCard data={data} approved={verify?.templates ? approved : null} templatesError={verify?.templatesError ?? null} />
 				</div>
 
@@ -122,6 +137,22 @@ export default function WhatsAppPage() {
 							))}
 						</ol>
 					</Card>
+					{msg91 ? (
+						<Card className="p-5">
+							<div className="text-[15px] font-semibold">What you need from MSG91</div>
+							<ul className="mt-3 space-y-2 text-[13px] leading-relaxed text-ink-2">
+								<li>• An <b>MSG91 account</b> with the WhatsApp product</li>
+								<li>• Your <b>WhatsApp number connected</b> in the MSG91 panel (they help with Meta approval)</li>
+								<li>• The <b>auth key</b>: MSG91 panel → profile → Authkey</li>
+								<li>• The <b>5 templates</b> below created and approved in the MSG91 panel</li>
+							</ul>
+							<div className="mt-4 space-y-1.5 text-[12.5px]">
+								<ExtLink href="https://control.msg91.com">MSG91 panel</ExtLink>
+								<ExtLink href="https://docs.msg91.com/whatsapp">MSG91 WhatsApp API docs</ExtLink>
+							</div>
+							<p className="mt-4 text-[12px] text-muted">Full guide: <code>docs/11-whatsapp-setup.md</code>.</p>
+						</Card>
+					) : (
 					<Card className="p-5">
 						<div className="text-[15px] font-semibold">What you need from Meta</div>
 						<ul className="mt-3 space-y-2 text-[13px] leading-relaxed text-ink-2">
@@ -139,6 +170,7 @@ export default function WhatsAppPage() {
 						</div>
 						<p className="mt-4 text-[12px] text-muted">The full step-by-step guide is in <code>docs/11-whatsapp-setup.md</code> in the project.</p>
 					</Card>
+					)}
 				</div>
 			</div>
 		</>
@@ -162,12 +194,30 @@ function Section({ n, icon: Icon, title, subtitle, children, action }: { n: numb
 	);
 }
 
+const PROVIDERS = [
+	{ value: 'msg91', title: 'MSG91', desc: 'Indian provider. Buy a plan, connect your number in their panel, paste the auth key. Easiest.', badge: 'Recommended' },
+	{ value: 'meta', title: 'Meta directly', desc: 'WhatsApp Cloud API from Meta. No middleman fee, more setup steps.', badge: null },
+] as const;
+
 function CredentialsCard({ data, onSaved, onRemoved }: { data: WaSettings; onSaved: (d: WaSettings) => void; onRemoved: () => void }) {
 	const toast = useToast();
-	const [f, setF] = useState({ enabled: data.enabled, phoneNumberId: data.phoneNumberId ?? '', businessAccountId: data.businessAccountId ?? '', apiVersion: data.apiVersion, templateLanguage: data.templateLanguage ?? '', publicUrl: data.publicUrl ?? '', token: '', appSecret: '' });
+	const [f, setF] = useState({
+		provider: data.provider,
+		enabled: data.enabled,
+		authKey: '',
+		integratedNumber: data.integratedNumber ?? '',
+		msg91Url: data.msg91Url ?? '',
+		phoneNumberId: data.phoneNumberId ?? '',
+		businessAccountId: data.businessAccountId ?? '',
+		apiVersion: data.apiVersion,
+		templateLanguage: data.templateLanguage ?? '',
+		publicUrl: data.publicUrl ?? '',
+		token: '',
+		appSecret: '',
+	});
 	const [err, setErr] = useState<string | null>(null);
 	const [busy, setBusy] = useState(false);
-	useEffect(() => setF((x) => ({ ...x, token: '', appSecret: '' })), [data.updatedAt]);
+	useEffect(() => setF((x) => ({ ...x, token: '', appSecret: '', authKey: '' })), [data.updatedAt]);
 
 	async function save(e: FormEvent) {
 		e.preventDefault();
@@ -192,24 +242,54 @@ function CredentialsCard({ data, onSaved, onRemoved }: { data: WaSettings; onSav
 		}
 	}
 	const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value });
+	const msg91 = f.provider === 'msg91';
 
 	return (
-		<Section n={1} icon={KeyRound} title="API keys" subtitle="Paste the values from Meta. Secrets are stored encrypted and never shown again.">
+		<Section n={1} icon={KeyRound} title="Provider and API keys" subtitle="Choose how WhatsApp is connected, then paste the keys. Secrets are stored encrypted and never shown again.">
 			<form onSubmit={save} className="space-y-4">
-				<div className="grid gap-4 sm:grid-cols-2">
-					<Field label="Phone number ID *" hint="WhatsApp → API Setup, under your number">
-						<input className="input num" inputMode="numeric" placeholder="e.g. 123456789012345" value={f.phoneNumberId} onChange={set('phoneNumberId')} />
-					</Field>
-					<Field label="WhatsApp Business Account ID" hint="Needed to check template approval">
-						<input className="input num" inputMode="numeric" placeholder="e.g. 102345678901234" value={f.businessAccountId} onChange={set('businessAccountId')} />
-					</Field>
+				<div className="grid gap-3 sm:grid-cols-2">
+					{PROVIDERS.map((p) => (
+						<label key={p.value} className={cx('relative flex cursor-pointer flex-col gap-1 rounded-xl border p-4 transition', f.provider === p.value ? 'border-accent bg-accent-soft/50 ring-1 ring-accent' : 'border-line hover:bg-surface-2')}>
+							<input type="radio" className="sr-only" checked={f.provider === p.value} onChange={() => setF({ ...f, provider: p.value })} />
+							<span className="flex items-center gap-2 text-[14.5px] font-semibold">
+								{p.title}
+								{p.badge && <Badge tone="in">{p.badge}</Badge>}
+							</span>
+							<span className="text-[12.5px] leading-snug text-muted">{p.desc}</span>
+						</label>
+					))}
 				</div>
-				<Field label={`Permanent access token${data.tokenSet ? '' : ' *'}`} hint={data.tokenHint ? `Saved token ends in ${data.tokenHint.slice(-4)}. Leave blank to keep it.` : 'System User token with whatsapp_business_messaging and whatsapp_business_management'}>
-					<input className="input num" type="password" autoComplete="off" placeholder={data.tokenHint ?? 'EAAG…'} value={f.token} onChange={set('token')} />
-				</Field>
-				<Field label="App secret" hint={data.appSecretSet ? 'Saved. Leave blank to keep it.' : 'App settings → Basic. Used to check delivery receipts really come from Meta'}>
-					<input className="input num" type="password" autoComplete="off" placeholder={data.appSecretSet ? '••••••••' : ''} value={f.appSecret} onChange={set('appSecret')} />
-				</Field>
+
+				{msg91 ? (
+					<>
+						<div className="grid gap-4 sm:grid-cols-2">
+							<Field label={`MSG91 auth key${data.authKeySet ? '' : ' *'}`} hint={data.authKeyHint ? `Saved key ends in ${data.authKeyHint.slice(-4)}. Leave blank to keep it.` : 'MSG91 panel → your profile → Authkey'}>
+								<input className="input num" type="password" autoComplete="off" placeholder={data.authKeyHint ?? ''} value={f.authKey} onChange={set('authKey')} />
+							</Field>
+							<Field label="WhatsApp number *" hint="The number connected in MSG91, with country code">
+								<input className="input num" inputMode="tel" placeholder="919876543210" value={f.integratedNumber} onChange={set('integratedNumber')} />
+							</Field>
+						</div>
+					</>
+				) : (
+					<>
+						<div className="grid gap-4 sm:grid-cols-2">
+							<Field label="Phone number ID *" hint="WhatsApp → API Setup, under your number">
+								<input className="input num" inputMode="numeric" placeholder="e.g. 123456789012345" value={f.phoneNumberId} onChange={set('phoneNumberId')} />
+							</Field>
+							<Field label="WhatsApp Business Account ID" hint="Needed to check template approval">
+								<input className="input num" inputMode="numeric" placeholder="e.g. 102345678901234" value={f.businessAccountId} onChange={set('businessAccountId')} />
+							</Field>
+						</div>
+						<Field label={`Permanent access token${data.tokenSet ? '' : ' *'}`} hint={data.tokenHint ? `Saved token ends in ${data.tokenHint.slice(-4)}. Leave blank to keep it.` : 'System User token with whatsapp_business_messaging and whatsapp_business_management'}>
+							<input className="input num" type="password" autoComplete="off" placeholder={data.tokenHint ?? 'EAAG…'} value={f.token} onChange={set('token')} />
+						</Field>
+						<Field label="App secret" hint={data.appSecretSet ? 'Saved. Leave blank to keep it.' : 'App settings → Basic. Used to check delivery receipts really come from Meta'}>
+							<input className="input num" type="password" autoComplete="off" placeholder={data.appSecretSet ? '••••••••' : ''} value={f.appSecret} onChange={set('appSecret')} />
+						</Field>
+					</>
+				)}
+
 				<Field label="Public web address" hint={`Links in messages open here. Now: ${data.effectivePublicUrl}`}>
 					<input className="input" placeholder="https://hr.yourcompany.com" value={f.publicUrl} onChange={set('publicUrl')} />
 				</Field>
@@ -221,7 +301,13 @@ function CredentialsCard({ data, onSaved, onRemoved }: { data: WaSettings; onSav
 				<details className="rounded-xl border border-line px-4 py-3 text-[13px]">
 					<summary className="cursor-pointer font-medium">Advanced</summary>
 					<div className="mt-3 grid gap-4 sm:grid-cols-2">
-						<Field label="Graph API version"><input className="input num" value={f.apiVersion} onChange={set('apiVersion')} /></Field>
+						{msg91 ? (
+							<Field label="MSG91 send endpoint" hint="Change only if MSG91 support gives you a different address">
+								<input className="input num" placeholder={data.msg91DefaultUrl} value={f.msg91Url} onChange={set('msg91Url')} />
+							</Field>
+						) : (
+							<Field label="Graph API version"><input className="input num" value={f.apiVersion} onChange={set('apiVersion')} /></Field>
+						)}
 						<Field label="Template language" hint="Leave blank to use each template’s own (default en)"><input className="input num" placeholder="en or en_US" value={f.templateLanguage} onChange={set('templateLanguage')} /></Field>
 					</div>
 				</details>
@@ -239,7 +325,9 @@ function CredentialsCard({ data, onSaved, onRemoved }: { data: WaSettings; onSav
 
 function VerifyTestCard({ data, verify, verifying, onVerify, onTested }: { data: WaSettings; verify: VerifyResult | null; verifying: boolean; onVerify: () => void; onTested: () => void }) {
 	const [to, setTo] = useState('');
-	const [tpl, setTpl] = useState('hello_world');
+	const msg91 = data.provider === 'msg91';
+	const [tpl, setTpl] = useState(msg91 ? (data.templates.find((t) => t.name)?.key ?? '') : 'hello_world');
+	useEffect(() => setTpl(msg91 ? (data.templates.find((t) => t.name)?.key ?? '') : 'hello_world'), [msg91, data.templates]);
 	const [busy, setBusy] = useState(false);
 	const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
 
@@ -259,11 +347,13 @@ function VerifyTestCard({ data, verify, verifying, onVerify, onTested }: { data:
 	}
 
 	return (
-		<Section n={2} icon={PlugZap} title="Verify and send a test" subtitle="Checks the keys with Meta, then sends a real message to your own number." action={<Button variant="secondary" onClick={onVerify} loading={verifying} disabled={!data.connected}><ShieldCheck className="size-4" /> Verify connection</Button>}>
+		<Section n={2} icon={PlugZap} title={msg91 ? 'Send a test' : 'Verify and send a test'} subtitle={msg91 ? 'Sends a real message to your own number through MSG91, using an approved template.' : 'Checks the keys with Meta, then sends a real message to your own number.'} action={msg91 ? undefined : <Button variant="secondary" onClick={onVerify} loading={verifying} disabled={!data.connected}><ShieldCheck className="size-4" /> Verify connection</Button>}>
 			{!data.connected && <p className="mb-4 text-[13px] text-muted">Save the keys in step 1 first.</p>}
 			{verify && (
 				<div className={cx('mb-5 rounded-xl px-4 py-3 text-[13px]', verify.ok ? 'bg-in-soft' : 'bg-out-soft text-out')}>
-					{verify.ok ? (
+					{verify.ok && verify.note ? (
+						<span className="text-ink">{verify.note}</span>
+					) : verify.ok ? (
 						<div className="grid gap-x-6 gap-y-1.5 text-ink sm:grid-cols-2">
 							<KV k="Number" v={verify.phone?.display_phone_number} />
 							<KV k="Display name" v={verify.phone?.verified_name} />
@@ -280,14 +370,14 @@ function VerifyTestCard({ data, verify, verifying, onVerify, onTested }: { data:
 				<Field label="Send to (your WhatsApp number)"><input className="input num" placeholder="+919876543210" value={to} onChange={(e) => setTo(e.target.value)} required /></Field>
 				<Field label="Message">
 					<select className="input" value={tpl} onChange={(e) => setTpl(e.target.value)}>
-						<option value="hello_world">hello_world (Meta’s sample, always approved)</option>
+						{!msg91 && <option value="hello_world">hello_world (Meta’s sample, always approved)</option>}
 						{data.templates.filter((t) => t.name).map((t) => <option key={t.key} value={t.key}>{t.name}</option>)}
 					</select>
 				</Field>
 				<Button type="submit" loading={busy} disabled={!data.connected} className="h-10"><Send className="size-4" /> Send test</Button>
 			</form>
 			{result && <div className={cx('mt-3 rounded-xl px-4 py-3 text-[13px]', result.ok ? 'bg-in-soft text-in' : 'bg-out-soft text-out')}>{result.text}</div>}
-			<p className="mt-3 text-[12px] text-muted">While your Meta app is in development mode, first add your number under WhatsApp → API Setup → “To”.</p>
+			<p className="mt-3 text-[12px] text-muted">{msg91 ? 'The template must be approved in the MSG91 panel first, with the same name and wording as in step 4.' : 'While your Meta app is in development mode, first add your number under WhatsApp → API Setup → “To”.'}</p>
 		</Section>
 	);
 }
@@ -308,9 +398,13 @@ function WebhookCard({ data }: { data: WaSettings }) {
 
 function TemplatesCard({ data, approved, templatesError }: { data: WaSettings; approved: Map<string, string> | null; templatesError: string | null }) {
 	return (
-		<Section n={4} icon={MessageCircle} title="Message templates to create in Meta" subtitle="WhatsApp only lets a business start a chat with approved templates. Create each one exactly as below.">
+		<Section n={data.provider === 'msg91' ? 3 : 4} icon={MessageCircle} title={data.provider === 'msg91' ? 'Message templates to create in MSG91' : 'Message templates to create in Meta'} subtitle="WhatsApp only lets a business start a chat with approved templates. Create each one exactly as below.">
 			<div className="mb-4 rounded-xl bg-surface-2 px-4 py-3 text-[12.5px] leading-relaxed text-ink-2">
-				WhatsApp Manager → Message templates → <b>Create template</b> → Category <b>Utility</b> → name and language as shown → paste the body → fill the sample values → Submit. Approval usually takes minutes to a day.
+				{data.provider === 'msg91' ? (
+					<>MSG91 panel → WhatsApp → <b>Templates</b> → <b>Create template</b> → Category <b>Utility</b> → name and language as shown → paste the body → fill the sample values → Submit. MSG91 sends it to Meta for approval (minutes to a day).</>
+				) : (
+					<>WhatsApp Manager → Message templates → <b>Create template</b> → Category <b>Utility</b> → name and language as shown → paste the body → fill the sample values → Submit. Approval usually takes minutes to a day.</>
+				)}
 				{!approved && data.businessAccountId && ' Press “Verify connection” to see the approval status here.'}
 				{templatesError && <div className="mt-1 text-out">{templatesError}</div>}
 			</div>
@@ -323,7 +417,7 @@ function TemplatesCard({ data, approved, templatesError }: { data: WaSettings; a
 								<code className="text-[13px] font-semibold">{t.name ?? '(no template name)'}</code>
 								<span className="text-[12.5px] text-muted">{t.description}</span>
 								<span className="ml-auto">
-									{!t.active ? <Badge>Switched off</Badge> : !approved ? <Badge>Not checked</Badge> : st === 'APPROVED' ? <Badge tone="in" dot>Approved</Badge> : st ? <Badge tone="warn" dot>{st.toLowerCase()}</Badge> : <Badge tone="out" dot>Not created</Badge>}
+									{!t.active ? <Badge>Switched off</Badge> : data.provider === 'msg91' ? null : !approved ? <Badge>Not checked</Badge> : st === 'APPROVED' ? <Badge tone="in" dot>Approved</Badge> : st ? <Badge tone="warn" dot>{st.toLowerCase()}</Badge> : <Badge tone="out" dot>Not created</Badge>}
 								</span>
 							</summary>
 							<div className="space-y-3 border-t border-line px-4 py-4">

@@ -1,8 +1,12 @@
+import { fileURLToPath } from 'node:url';
+
 const API = process.env.API_ORIGIN ?? 'http://localhost:4000';
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
 	reactStrictMode: true,
+	// Docker images use the self-contained server; local `next start` keeps the normal build.
+	...(process.env.NEXT_OUTPUT === 'standalone' ? { output: 'standalone', outputFileTracingRoot: fileURLToPath(new URL('../../', import.meta.url)) } : {}),
 	poweredByHeader: false,
 	async rewrites() {
 		// The browser talks to one origin; session cookies stay first-party.

@@ -6,7 +6,16 @@ import { PrismaService } from '../prisma/prisma.service';
 export const WHATSAPP_KIND = 'whatsapp';
 
 /** Non-secret settings, stored in clear. */
+export type WhatsAppProvider = 'meta' | 'msg91';
+export const MSG91_DEFAULT_URL = 'https://api.msg91.com/api/v5/whatsapp/whatsapp-outbound-message/bulk/';
+
 export interface WhatsAppPublicConfig {
+	/** meta = WhatsApp Cloud API directly; msg91 = MSG91 (Indian WhatsApp provider). */
+	provider?: WhatsAppProvider;
+	/** MSG91: the WhatsApp number connected in the MSG91 panel, with country code (e.g. 919876543210). */
+	integratedNumber?: string;
+	/** MSG91: override of the send endpoint, if MSG91 gives a different one for the account. */
+	msg91Url?: string;
 	phoneNumberId?: string;
 	businessAccountId?: string;
 	apiVersion?: string;
@@ -17,12 +26,18 @@ export interface WhatsAppPublicConfig {
 }
 interface WhatsAppSecrets {
 	token?: string;
+	/** MSG91 auth key */
+	authKey?: string;
 	appSecret?: string;
 	verifyToken?: string;
 }
 
 export interface ResolvedWhatsApp {
 	source: 'settings' | 'env' | 'none';
+	provider: WhatsAppProvider;
+	authKey: string | null;
+	integratedNumber: string | null;
+	msg91Url: string;
 	enabled: boolean;
 	token: string | null;
 	phoneNumberId: string | null;
@@ -56,10 +71,15 @@ export class WhatsAppConfigService {
 		const c = config();
 		const pub = (row?.config ?? {}) as WhatsAppPublicConfig;
 		const sec = row?.secretsEncrypted ? (JSON.parse(decrypt(row.secretsEncrypted)) as WhatsAppSecrets) : {};
-		const fromSettings = !!(row && sec.token && pub.phoneNumberId);
-		const fromEnv = !!(c.WHATSAPP_TOKEN && c.WHATSAPP_PHONE_NUMBER_ID);
+		const provider: WhatsAppProvider = pub.provider ?? (c.WHATSAPP_TOKEN && c.WHATSAPP_PHONE_NUMBER_ID ? 'meta' : 'msg91');
+		const fromSettings = provider === 'msg91' ? !!(row && sec.authKey && pub.integratedNumber) : !!(row && sec.token && pub.phoneNumberId);
+		const fromEnv = provider === 'meta' && !!(c.WHATSAPP_TOKEN && c.WHATSAPP_PHONE_NUMBER_ID);
 		const value: ResolvedWhatsApp = {
 			source: fromSettings ? 'settings' : fromEnv ? 'env' : 'none',
+			provider,
+			authKey: sec.authKey ?? null,
+			integratedNumber: pub.integratedNumber ?? null,
+			msg91Url: pub.msg91Url || MSG91_DEFAULT_URL,
 			enabled: row ? row.enabled : true,
 			token: fromSettings ? sec.token! : (c.WHATSAPP_TOKEN ?? null),
 			phoneNumberId: fromSettings ? pub.phoneNumberId! : (c.WHATSAPP_PHONE_NUMBER_ID ?? null),
@@ -91,17 +111,21 @@ export class WhatsAppConfigService {
 	async save(
 		tenantId: string,
 		userId: string,
-		input: WhatsAppPublicConfig & { enabled: boolean; token?: string | null; appSecret?: string | null },
+		input: WhatsAppPublicConfig & { enabled: boolean; token?: string | null; appSecret?: string | null; authKey?: string | null },
 	) {
 		const { pub: oldPub, sec: oldSec } = await this.stored(tenantId);
 		// Blank secret fields keep the saved value, so the form never has to show secrets back.
 		const sec: WhatsAppSecrets = {
 			token: input.token?.trim() || oldSec.token,
+			authKey: input.authKey?.trim() || oldSec.authKey,
 			appSecret: input.appSecret?.trim() || oldSec.appSecret,
 			verifyToken: oldSec.verifyToken || randomToken(18),
 		};
 		const pub: WhatsAppPublicConfig = {
 			...oldPub,
+			provider: input.provider ?? oldPub.provider ?? 'meta',
+			integratedNumber: input.integratedNumber?.replace(/[^\d]/g, '') || undefined,
+			msg91Url: input.msg91Url?.trim() || undefined,
 			phoneNumberId: input.phoneNumberId?.trim() || undefined,
 			businessAccountId: input.businessAccountId?.trim() || undefined,
 			apiVersion: input.apiVersion?.trim() || undefined,
