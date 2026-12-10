@@ -34,7 +34,7 @@ export function PortalShell({ me, base, onLogout, children }: { me: PortalMe; ba
 
 			<div className="flex min-w-0 flex-1 flex-col">
 				<header className="sticky top-0 z-30 border-b border-line bg-bg/85 backdrop-blur">
-					<div className="mx-auto flex h-14 max-w-6xl items-center gap-2 px-4 sm:px-6 lg:px-8">
+					<div className="mx-auto flex h-14 max-w-[1400px] items-center gap-2 px-4 sm:px-6 lg:px-8">
 						<button className="btn btn-ghost btn-sm -ml-1 px-2 lg:hidden" onClick={() => setDrawer(true)} aria-label="Open menu"><Menu className="size-5" /></button>
 						<Link href={base} className="flex min-w-0 items-center gap-2 lg:hidden">
 							<Logo size={24} />
@@ -58,7 +58,7 @@ export function PortalShell({ me, base, onLogout, children }: { me: PortalMe; ba
 						</div>
 					</div>
 				</header>
-				<main className="mx-auto w-full max-w-6xl flex-1 px-4 pt-5 pb-28 sm:px-6 lg:px-8 lg:pt-7 lg:pb-12">{children}</main>
+				<main className="mx-auto w-full max-w-[1400px] flex-1 px-4 pt-5 pb-28 sm:px-6 lg:px-8 lg:pt-7 lg:pb-12">{children}</main>
 			</div>
 
 			<MobileTabBar me={me} base={base} pathname={pathname} onRequest={() => setSheet(true)} onMenu={() => setDrawer(true)} />
