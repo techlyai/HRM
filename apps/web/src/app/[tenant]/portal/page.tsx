@@ -145,10 +145,10 @@ export default function PortalHome() {
 	const daysTo = nextHoliday && t ? Math.round((Date.parse(nextHoliday.date) - Date.parse(t.today)) / 86_400_000) : null;
 
 	const quick = [
-		{ slug: 'leave', on: me.modules.leave.enabled, label: 'Apply leave', icon: PlaneTakeoff },
-		{ slug: 'missed-punch', on: me.modules.missedPunch.enabled, label: 'Missed punch', icon: FileClock },
-		{ slug: 'permission', on: me.modules.permission.enabled, label: 'Permission', icon: Timer },
-		{ slug: 'history', on: me.modules.attendanceHistory.enabled, label: 'History', icon: History },
+		{ slug: 'leave', on: me.modules.leave.enabled, label: 'Apply leave', sub: 'Plan time off', icon: PlaneTakeoff, tone: 'from-[#e8f3ec] to-[#d5eadd] text-[#16855a]' },
+		{ slug: 'missed-punch', on: me.modules.missedPunch.enabled, label: 'Missed punch', sub: 'Fix IN / OUT', icon: FileClock, tone: 'from-[#fdf1e3] to-[#f8e2c6] text-[#a1793c]' },
+		{ slug: 'permission', on: me.modules.permission.enabled, label: 'Permission', sub: 'A few hours off', icon: Timer, tone: 'from-[#e9effb] to-[#d6e2f7] text-[#3a63b8]' },
+		{ slug: 'history', on: me.modules.attendanceHistory.enabled, label: 'History', sub: 'Daily punches', icon: History, tone: 'from-[#f3ecf8] to-[#e6d9f1] text-[#7a4fa3]' },
 	].filter((q) => q.on);
 
 	return (
@@ -317,13 +317,26 @@ export default function PortalHome() {
 				)}
 
 				{quick.length > 0 && (
-					<section>
-						<div className="eyebrow mb-2.5 px-1">Quick actions</div>
-						<div className="grid grid-cols-4 gap-2">
+					<section className="card p-4">
+						<div className="mb-3 flex items-center justify-between px-0.5">
+							<span className="eyebrow">Quick actions</span>
+							<Link href={`${base}/view`} className="text-[12px] font-medium text-accent hover:underline">See all</Link>
+						</div>
+						<div className="grid grid-cols-2 gap-2.5">
 							{quick.map((q) => (
-								<Link key={q.slug} href={`${base}/view/${q.slug}`} className="card flex flex-col items-center gap-2 px-1 py-3.5 text-center transition active:scale-[0.97]">
-									<span className="grid size-10 place-items-center rounded-xl bg-accent-soft text-accent"><q.icon className="size-[18px]" strokeWidth={1.8} /></span>
-									<span className="text-[11.5px] leading-tight font-medium">{q.label}</span>
+								<Link
+									key={q.slug}
+									href={`${base}/view/${q.slug}`}
+									className="group flex flex-col items-start gap-2.5 rounded-2xl border border-line bg-surface p-3.5 transition sm:flex-row sm:items-center sm:gap-3 sm:p-3 hover:-translate-y-0.5 hover:border-accent/30 hover:shadow-md active:scale-[0.98]"
+								>
+									<span className={cx('grid size-11 shrink-0 place-items-center rounded-xl bg-gradient-to-br', q.tone)}>
+										<q.icon className="size-5" strokeWidth={1.9} />
+									</span>
+									<span className="w-full min-w-0 sm:flex-1">
+										<span className="block truncate text-[13.5px] leading-tight font-semibold">{q.label}</span>
+										<span className="mt-0.5 block truncate text-[11.5px] text-muted">{q.sub}</span>
+									</span>
+									<ChevronRight className="hidden size-4 shrink-0 text-muted transition group-hover:translate-x-0.5 group-hover:text-accent sm:block" />
 								</Link>
 							))}
 						</div>
