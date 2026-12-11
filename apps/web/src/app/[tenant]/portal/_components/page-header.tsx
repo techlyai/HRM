@@ -26,7 +26,8 @@ export function PortalPageHeader({ title, subtitle, icon: Icon, actions, back }:
 export function SegmentLinks({ items, active }: { items: { href: string; label: string }[]; active: string }) {
 	if (items.length < 2) return null;
 	return (
-		<div className="-mx-4 mb-5 overflow-x-auto px-4 sm:mx-0 sm:px-0">
+		// Phones only: on large screens the same links are already in the sidebar.
+		<div className="-mx-4 mb-5 overflow-x-auto px-4 sm:mx-0 sm:px-0 lg:hidden">
 			<div className="inline-flex rounded-xl border border-line bg-surface-2 p-1">
 				{items.map((i) => (
 					<Link
