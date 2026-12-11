@@ -7,6 +7,7 @@ import {
 	CalendarCheck2,
 	ClipboardCheck,
 	KeyRound,
+	Pencil,
 	LayoutDashboard,
 	LogOut,
 	MapPin,
@@ -72,6 +73,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
 	const [bell, setBell] = useState(false);
 	const [notices, setNotices] = useState<Notice[] | null>(null);
 	const [pwOpen, setPwOpen] = useState(false);
+	const [nameOpen, setNameOpen] = useState(false);
 	const bellRef = useRef<HTMLDivElement>(null);
 	const base = `/${tenant}/admin`;
 
@@ -162,6 +164,9 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
 								<div className="truncate text-[13px] font-medium">{me.user.name}</div>
 								<div className="text-[11.5px] text-muted">{me.isSuper ? 'MD · Super Admin' : 'Manager · Admin'}</div>
 							</div>
+							<button className="btn btn-ghost btn-sm px-1.5 text-muted" onClick={() => setNameOpen(true)} aria-label="Edit your name" title="Edit your name">
+								<Pencil className="size-3.5" />
+							</button>
 						</div>
 					</div>
 				</aside>
@@ -233,8 +238,35 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
 					<main className="mx-auto w-full max-w-[1320px] flex-1 px-4 py-8 sm:px-8">{children}</main>
 				</div>
 			</div>
+			<NameModal open={nameOpen} current={me.user.name} onClose={() => setNameOpen(false)} />
 			<PasswordModal open={pwOpen} onClose={() => setPwOpen(false)} onDone={() => toast('ok', 'Password updated')} />
 		</AdminCtx.Provider>
+	);
+}
+
+function NameModal({ open, current, onClose }: { open: boolean; current: string; onClose: () => void }) {
+	const [name, setName] = useState(current);
+	const [err, setErr] = useState<string | null>(null);
+	const [busy, setBusy] = useState(false);
+	useEffect(() => setName(current), [current, open]);
+	async function save() {
+		setBusy(true);
+		setErr(null);
+		try {
+			await api('/admin/me', { method: 'PATCH', body: { name } });
+			window.location.reload();
+		} catch (e) {
+			setErr(errorText(e));
+			setBusy(false);
+		}
+	}
+	return (
+		<Modal open={open} onClose={onClose} title="Your name" footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button onClick={save} loading={busy}>Save</Button></>}>
+			<div className="space-y-4">
+				<Field label="Full name" hint="Shown in the sidebar, audit log and messages you send."><input className="input" value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" /></Field>
+				{err && <ErrorNote message={err} />}
+			</div>
+		</Modal>
 	);
 }
 

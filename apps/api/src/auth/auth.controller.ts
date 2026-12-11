@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, NotFoundException, Param, Post, Res, UnauthorizedException } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, NotFoundException, Param, Post, Res, UnauthorizedException, Patch } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import bcrypt from 'bcryptjs';
 import type { Response } from 'express';
@@ -138,6 +138,19 @@ export class AuthController {
 			isSuper: admin.isSuper,
 			unreadNotifications: unread,
 		};
+	}
+
+	/** Any admin (including the MD) can correct their own display name. */
+	@AdminAccess()
+	@Patch('admin/me')
+	async updateMe(@Admin() admin: AdminSession, @Body() body: unknown, @ReqCtx() ctx: RequestContext) {
+		const input = parse(z.object({ name: z.string().trim().min(2).max(80) }), body);
+		const user = await this.prisma.$transaction(async (tx) => {
+			const u = await tx.user.update({ where: { id: admin.user.id }, data: { name: input.name } });
+			await this.audit.admin(admin, ctx, { action: 'admin.profile.update', entity: 'User', entityId: u.id, before: { name: admin.user.name }, after: { name: u.name } }, tx);
+			return u;
+		});
+		return { id: user.id, name: user.name };
 	}
 
 	@AdminAccess()

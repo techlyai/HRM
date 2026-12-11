@@ -187,6 +187,16 @@ describe('Role & permission validation', () => {
 		expect(actions).toEqual(expect.arrayContaining(['admin.create', 'admin.permissions.set', 'admin.revoke', 'employee.create']));
 	});
 
+	it('lets the MD correct their own name, audited', async () => {
+		const before = (await md.get('/api/admin/me')).body.user.name;
+		expect((await md.patch('/api/admin/me', { name: 'Tharik Ali' })).status).toBe(200);
+		expect((await md.get('/api/admin/me')).body.user.name).toBe('Tharik Ali');
+		expect((await md.patch('/api/admin/me', { name: 'A' })).status).toBe(400);
+		const audit = (await md.get('/api/admin/audit')).body.find((x: { action: string }) => x.action === 'admin.profile.update');
+		expect(audit).toBeTruthy();
+		await md.patch('/api/admin/me', { name: before });
+	});
+
 	it('rejects unknown permission names (no hardcoded or invented permissions)', async () => {
 		const res = await md.post('/api/admin/admins', { name: 'Bad Perm', email: 'bad@rbac.test', permissions: ['everything'] });
 		expect(res.status).toBe(400);
