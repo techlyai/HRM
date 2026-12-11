@@ -3,7 +3,7 @@
 Use **Compose**, not Application. The app is three containers that belong together: Postgres, the API and the web app. `docker-compose.prod.yml` in the repository root describes all three. Only the web app is public: it forwards `/api/*` to the API on the private network, so there is one domain and one HTTPS certificate, and login cookies work.
 
 ```
-Internet ─HTTPS─► Traefik (Dokploy) ─► web:3000 ──/api/*──► api:4000 ──► db:5432
+Internet ─HTTPS─► Traefik (Dokploy) ─► hrm-web:3000 ──/api/*──► hrm-api:4000 ──► hrm-db:5432
                                                              └─ volume hrm_files (uploads)
                                                     volume hrm_db (database)
 ```
@@ -17,7 +17,7 @@ Internet ─HTTPS─► Traefik (Dokploy) ─► web:3000 ──/api/*──► 
 1. Project **HRM** → environment **production** → **Create Service → Compose**.
 2. Name: `hrm`. Compose type: **Docker Compose**.
 3. **Provider:** GitHub → repository `HRM` → branch `main`.
-4. **Compose path:** `./docker-compose.prod.yml` → Save.
+4. **Compose path:** `./docker-compose.prod.yml` (not the default `docker-compose.yml`, which is for local development) → Save.
 
 ## 3. Environment variables
 Open the **Environment** tab and paste the following, replacing the values:
@@ -46,13 +46,13 @@ openssl rand -base64 32   # DATA_ENCRYPTION_KEY
 
 ## 4. Domain
 **Domains** tab → **Add domain**:
-- Service: **web**
+- Service: **hrm-web**
 - Host: `hr.yourcompany.com`
 - Path: `/`
 - Container port: **3000**
 - HTTPS: on, certificate: **Let's Encrypt**
 
-Do not add a domain for `api` or `db`; they stay private.
+Do not add a domain for `hrm-api` or `hrm-db`; they stay private.
 
 ## 5. Deploy
 Press **Deploy**. The first build takes 5–10 minutes. On every start the API applies any new database changes by itself; they only add, never delete.
@@ -69,8 +69,8 @@ When it is green, open `https://hr.yourcompany.com/setup` **once** to create the
 |---|---|
 | Build stops with "Killed" or exit 137 | The server ran out of memory during the web build. Add swap (`fallocate -l 2G /swapfile`) or use a bigger server. |
 | `api` keeps restarting, logs say `JWT_SECRET must be at least 32 characters` / `DATA_ENCRYPTION_KEY must be 32 bytes` | Fix the value in Environment and redeploy. |
-| 404 or "Bad gateway" on the domain | Check the domain points at service **web**, port **3000**, and the DNS A record is right. |
+| 404 or "Bad gateway" on the domain | Check the domain points at service **hrm-web**, port **3000**, and the DNS A record is right. |
 | Login works but you're logged out at once | `APP_PUBLIC_URL` must be the exact `https://` domain. |
 | Attendance links in WhatsApp open localhost | Set `APP_PUBLIC_URL`, or the Public web address in Admin → WhatsApp. |
 
-Logs: Dokploy → service → **Logs**, choose `api` or `web`.
+Logs: Dokploy → service → **Logs**, choose `hrm-api` or `hrm-web`.

@@ -50,7 +50,7 @@ npm test          # 75 unit + integration tests against the hrm_test database
 ```
 
 ## Deploying
-On Dokploy: **Create Service → Compose** with `docker-compose.prod.yml`, domain on service `web` port 3000. Step by step: [`docs/12-deploy-dokploy.md`](docs/12-deploy-dokploy.md).
+On Dokploy: **Create Service → Compose** with `docker-compose.prod.yml`, domain on service `hrm-web` port 3000. Step by step: [`docs/12-deploy-dokploy.md`](docs/12-deploy-dokploy.md).
 
 ## WhatsApp setup
 Everything is built; connecting only needs keys from Meta, pasted in **Admin → WhatsApp** (Super Admin). No code or server-file changes and no restart.

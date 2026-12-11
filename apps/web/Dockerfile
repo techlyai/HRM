@@ -7,7 +7,7 @@ COPY apps/web/package.json apps/web/
 RUN npm ci --workspace apps/web --include-workspace-root=false
 COPY apps/web apps/web
 # The /api/* proxy target is fixed at build time (Next.js bakes rewrites into the build).
-ARG API_ORIGIN=http://api:4000
+ARG API_ORIGIN=http://hrm-api:4000
 ENV API_ORIGIN=$API_ORIGIN NEXT_OUTPUT=standalone NEXT_TELEMETRY_DISABLED=1
 RUN npm run build -w apps/web
 
