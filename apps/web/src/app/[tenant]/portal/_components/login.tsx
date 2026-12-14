@@ -13,6 +13,7 @@ export function Login({ tenant, onDone }: { tenant: string; onDone: () => void }
 	const [password, setPassword] = useState('');
 	const [err, setErr] = useState<string | null>(null);
 	const [busy, setBusy] = useState(false);
+	const [badLink, setBadLink] = useState(false);
 	useEffect(() => {
 		let stop = false;
 		// Company name for the header. Only a real 404 means a wrong link; a slow or dropped
@@ -25,7 +26,7 @@ export function Login({ tenant, onDone }: { tenant: string; onDone: () => void }
 					return;
 				} catch (x) {
 					if (x instanceof ApiError && x.status === 404) {
-						if (!stop) setErr('This company link is not valid. Open the link your HR team shared.');
+						if (!stop) (setBadLink(true), setErr(null));
 						return;
 					}
 					await new Promise((r) => setTimeout(r, 1500 * (attempt + 1)));
@@ -39,6 +40,7 @@ export function Login({ tenant, onDone }: { tenant: string; onDone: () => void }
 	}, [tenant]);
 	async function submit(e: FormEvent) {
 		e.preventDefault();
+		if (badLink) return;
 		if (!code.trim()) return setErr('Enter your employee code.');
 		if (!password) return setErr('Enter your password.');
 		setBusy(true);
@@ -61,11 +63,17 @@ export function Login({ tenant, onDone }: { tenant: string; onDone: () => void }
 				<h1 className="mt-2 text-[30px] leading-tight font-semibold tracking-[-0.02em]">Sign in</h1>
 				<p className="mt-2 text-[15px] text-muted">Use your employee code and portal password, or open the attendance link from WhatsApp.</p>
 			</div>
-			<form onSubmit={submit} className="mt-8 space-y-4">
+			{badLink && (
+				<div className="mt-8 rounded-xl border border-out/20 bg-out-soft px-4 py-3 text-[14px] text-out">
+					<div className="font-semibold">This company link is not correct.</div>
+					<div className="mt-1">Check the address — it should look like <span className="num">{typeof window !== "undefined" ? window.location.host : ""}/&lt;company&gt;/portal</span>. Open the exact link your HR team shared.</div>
+				</div>
+			)}
+			<form onSubmit={submit} className={badLink ? 'pointer-events-none mt-6 space-y-4 opacity-40' : 'mt-8 space-y-4'}>
 				<Field label="Employee code"><input className="input num h-12 uppercase" value={code} onChange={(e) => (setCode(e.target.value), setErr(null))} autoCapitalize="characters" autoCorrect="off" spellCheck={false} autoComplete="username" /></Field>
 				<Field label="Password"><PasswordInput className="input h-12" value={password} onChange={(e) => (setPassword(e.target.value), setErr(null))} autoComplete="current-password" /></Field>
 				{err && <ErrorNote message={err} />}
-				<Button type="submit" loading={busy} className="h-12 w-full">Sign in</Button>
+				<Button type="submit" loading={busy} disabled={badLink} className="h-12 w-full">Sign in</Button>
 			</form>
 			<Link href={`/${tenant}/attend`} className="mt-4 text-center text-[13.5px] text-muted underline underline-offset-4">Get an attendance link on WhatsApp instead</Link>
 		</div>
