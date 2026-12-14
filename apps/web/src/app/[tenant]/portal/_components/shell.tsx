@@ -16,6 +16,13 @@ export function PortalShell({ me, base, onLogout, children }: { me: PortalMe; ba
 	const [sheet, setSheet] = useState(false);
 	// Close overlays whenever the route changes.
 	useEffect(() => (setDrawer(false), setSheet(false)), [pathname]);
+	// Escape closes the menu or the new-request sheet.
+	useEffect(() => {
+		if (!drawer && !sheet) return;
+		const onKey = (e: KeyboardEvent) => e.key === 'Escape' && (setDrawer(false), setSheet(false));
+		window.addEventListener('keydown', onKey);
+		return () => window.removeEventListener('keydown', onKey);
+	}, [drawer, sheet]);
 
 	return (
 		<div className="flex min-h-dvh bg-bg">
