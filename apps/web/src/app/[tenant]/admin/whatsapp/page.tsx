@@ -6,6 +6,7 @@ import { useAdmin } from '@/components/admin-context';
 import { Badge, Button, Card, cx, ErrorNote, Field, Loading, PageHeader, Toggle, useApiData, useToast } from '@/components/ui';
 import { api, errorText } from '@/lib/api';
 import { fmtDateTime } from '@/lib/format';
+import { PasswordInput } from '@/components/password-input';
 
 interface TemplateInfo {
 	key: string;
@@ -264,7 +265,7 @@ function CredentialsCard({ data, onSaved, onRemoved }: { data: WaSettings; onSav
 					<>
 						<div className="grid gap-4 sm:grid-cols-2">
 							<Field label={`MSG91 auth key${data.authKeySet ? '' : ' *'}`} hint={data.authKeyHint ? `Saved key ends in ${data.authKeyHint.slice(-4)}. Leave blank to keep it.` : 'MSG91 panel → your profile → Authkey'}>
-								<input className="input num" type="password" autoComplete="off" placeholder={data.authKeyHint ?? ''} value={f.authKey} onChange={set('authKey')} />
+								<PasswordInput className="input num" autoComplete="off" placeholder={data.authKeyHint ?? ''} value={f.authKey} onChange={set('authKey')} />
 							</Field>
 							<Field label="WhatsApp number *" hint="The number connected in MSG91, with country code">
 								<input className="input num" inputMode="tel" placeholder="919876543210" value={f.integratedNumber} onChange={set('integratedNumber')} />
@@ -282,10 +283,10 @@ function CredentialsCard({ data, onSaved, onRemoved }: { data: WaSettings; onSav
 							</Field>
 						</div>
 						<Field label={`Permanent access token${data.tokenSet ? '' : ' *'}`} hint={data.tokenHint ? `Saved token ends in ${data.tokenHint.slice(-4)}. Leave blank to keep it.` : 'System User token with whatsapp_business_messaging and whatsapp_business_management'}>
-							<input className="input num" type="password" autoComplete="off" placeholder={data.tokenHint ?? 'EAAG…'} value={f.token} onChange={set('token')} />
+							<PasswordInput className="input num" autoComplete="off" placeholder={data.tokenHint ?? 'EAAG…'} value={f.token} onChange={set('token')} />
 						</Field>
 						<Field label="App secret" hint={data.appSecretSet ? 'Saved. Leave blank to keep it.' : 'App settings → Basic. Used to check delivery receipts really come from Meta'}>
-							<input className="input num" type="password" autoComplete="off" placeholder={data.appSecretSet ? '••••••••' : ''} value={f.appSecret} onChange={set('appSecret')} />
+							<PasswordInput className="input num" autoComplete="off" placeholder={data.appSecretSet ? '••••••••' : ''} value={f.appSecret} onChange={set('appSecret')} />
 						</Field>
 					</>
 				)}

@@ -7,6 +7,7 @@ import { usePortal } from '@/components/portal-context';
 import { Badge, Button, cx, Empty, ErrorNote, Field, Loading, StatusBadge, useApiData, useToast } from '@/components/ui';
 import { api, errorText } from '@/lib/api';
 import { fmtDate, fmtDateTime, fmtTime, hm, initials, titleCase, todayIso, clock12 } from '@/lib/format';
+import { PasswordInput } from '@/components/password-input';
 
 interface Day {
 	date: string;
@@ -361,8 +362,8 @@ export function ProfileView() {
 								<p className="mt-0.5 text-[12.5px] text-muted">At least 10 characters with a letter and a number.</p>
 							</div>
 						</div>
-						<Field label="New password"><input className="input h-11" type="password" autoComplete="new-password" value={pw} onChange={(x) => setPw(x.target.value)} /></Field>
-						<Field label="Confirm password"><input className="input h-11" type="password" autoComplete="new-password" value={pw2} onChange={(x) => setPw2(x.target.value)} /></Field>
+						<Field label="New password"><PasswordInput className="input h-11" autoComplete="new-password" value={pw} onChange={(x) => setPw(x.target.value)} /></Field>
+						<Field label="Confirm password"><PasswordInput className="input h-11" autoComplete="new-password" value={pw2} onChange={(x) => setPw2(x.target.value)} /></Field>
 						{err && <ErrorNote message={err} />}
 						<Button type="submit" loading={busy} disabled={!pw} className="h-11 w-full">Save password</Button>
 					</form>

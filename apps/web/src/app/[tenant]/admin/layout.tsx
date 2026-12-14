@@ -28,6 +28,7 @@ import { Button, cx, ErrorNote, Field, Loading, Modal, useToast } from '@/compon
 import { api, ApiError, errorText } from '@/lib/api';
 import { BRAND } from '@/lib/brand';
 import { fmtDateTime, initials } from '@/lib/format';
+import { PasswordInput } from '@/components/password-input';
 
 type NavItem = { href: string; label: string; icon: typeof Users; show: (me: Me, can: (p: string) => boolean) => boolean };
 const NAV: { group: string; items: NavItem[] }[] = [
@@ -293,8 +294,8 @@ function PasswordModal({ open, onClose, onDone }: { open: boolean; onClose: () =
 	return (
 		<Modal open={open} onClose={onClose} title="Change password" footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button onClick={save} loading={busy}>Update password</Button></>}>
 			<div className="space-y-4">
-				<Field label="Current password"><input className="input" type="password" value={cur} onChange={(e) => setCur(e.target.value)} autoComplete="current-password" /></Field>
-				<Field label="New password" hint="At least 10 characters with a letter and a number."><input className="input" type="password" value={next} onChange={(e) => setNext(e.target.value)} autoComplete="new-password" /></Field>
+				<Field label="Current password"><PasswordInput className="input" value={cur} onChange={(e) => setCur(e.target.value)} autoComplete="current-password" /></Field>
+				<Field label="New password" hint="At least 10 characters with a letter and a number."><PasswordInput className="input" value={next} onChange={(e) => setNext(e.target.value)} autoComplete="new-password" /></Field>
 				{err && <ErrorNote message={err} />}
 			</div>
 		</Modal>

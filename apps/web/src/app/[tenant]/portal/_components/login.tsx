@@ -4,7 +4,8 @@ import Link from 'next/link';
 import { FormEvent, useEffect, useState } from 'react';
 import { Logo } from '@/components/theme';
 import { Button, ErrorNote, Field } from '@/components/ui';
-import { api, errorText } from '@/lib/api';
+import { api, ApiError, errorText } from '@/lib/api';
+import { PasswordInput } from '@/components/password-input';
 
 export function Login({ tenant, onDone }: { tenant: string; onDone: () => void }) {
 	const [company, setCompany] = useState('');
@@ -13,11 +14,33 @@ export function Login({ tenant, onDone }: { tenant: string; onDone: () => void }
 	const [err, setErr] = useState<string | null>(null);
 	const [busy, setBusy] = useState(false);
 	useEffect(() => {
-		api<{ name: string }>(`/public/tenant/${tenant}`).then((t) => setCompany(t.name)).catch(() => setErr('Company not found'));
+		let stop = false;
+		// Company name for the header. Only a real 404 means a wrong link; a slow or dropped
+		// connection is retried quietly and never blocks signing in.
+		(async () => {
+			for (let attempt = 0; attempt < 3 && !stop; attempt++) {
+				try {
+					const t = await api<{ name: string }>(`/public/tenant/${tenant}`);
+					if (!stop) setCompany(t.name);
+					return;
+				} catch (x) {
+					if (x instanceof ApiError && x.status === 404) {
+						if (!stop) setErr('This company link is not valid. Open the link your HR team shared.');
+						return;
+					}
+					await new Promise((r) => setTimeout(r, 1500 * (attempt + 1)));
+				}
+			}
+		})();
 		setCode(localStorage.getItem(`hrm-code-${tenant}`) ?? '');
+		return () => {
+			stop = true;
+		};
 	}, [tenant]);
 	async function submit(e: FormEvent) {
 		e.preventDefault();
+		if (!code.trim()) return setErr('Enter your employee code.');
+		if (!password) return setErr('Enter your password.');
 		setBusy(true);
 		setErr(null);
 		try {
@@ -25,7 +48,7 @@ export function Login({ tenant, onDone }: { tenant: string; onDone: () => void }
 			localStorage.setItem(`hrm-code-${tenant}`, code.trim().toUpperCase());
 			onDone();
 		} catch (x) {
-			setErr(errorText(x));
+			setErr(x instanceof ApiError && x.status === 429 ? 'Too many attempts. Wait one minute and try again.' : x instanceof ApiError || !(x instanceof Error) ? errorText(x) : 'Could not reach the server. Check your internet and try again.');
 		} finally {
 			setBusy(false);
 		}
@@ -39,8 +62,8 @@ export function Login({ tenant, onDone }: { tenant: string; onDone: () => void }
 				<p className="mt-2 text-[15px] text-muted">Use your employee code and portal password, or open the attendance link from WhatsApp.</p>
 			</div>
 			<form onSubmit={submit} className="mt-8 space-y-4">
-				<Field label="Employee code"><input className="input num h-12 uppercase" value={code} onChange={(e) => setCode(e.target.value)} autoCapitalize="characters" autoComplete="username" /></Field>
-				<Field label="Password"><input className="input h-12" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" /></Field>
+				<Field label="Employee code"><input className="input num h-12 uppercase" value={code} onChange={(e) => (setCode(e.target.value), setErr(null))} autoCapitalize="characters" autoCorrect="off" spellCheck={false} autoComplete="username" /></Field>
+				<Field label="Password"><PasswordInput className="input h-12" value={password} onChange={(e) => (setPassword(e.target.value), setErr(null))} autoComplete="current-password" /></Field>
 				{err && <ErrorNote message={err} />}
 				<Button type="submit" loading={busy} className="h-12 w-full">Sign in</Button>
 			</form>

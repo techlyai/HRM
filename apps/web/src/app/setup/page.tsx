@@ -7,6 +7,7 @@ import { AuthShell } from '@/components/auth-shell';
 import { Button, ErrorNote, Field, Loading } from '@/components/ui';
 import { api, errorText } from '@/lib/api';
 import { getSetupStatus } from '@/lib/setup';
+import { PasswordInput } from '@/components/password-input';
 
 const ZONES = ['Asia/Kolkata', 'Asia/Dubai', 'Asia/Singapore', 'Asia/Kathmandu', 'Asia/Dhaka', 'Asia/Colombo', 'Europe/London', 'Europe/Berlin', 'America/New_York', 'America/Chicago', 'America/Los_Angeles', 'Australia/Sydney', 'Africa/Nairobi', 'UTC'];
 
@@ -75,7 +76,7 @@ export default function SetupPage() {
 					<input className="input" type="email" required value={f.email} onChange={set('email')} autoComplete="email" />
 				</Field>
 				<Field label="Password" hint="At least 10 characters with a letter and a number.">
-					<input className="input" type="password" required minLength={10} value={f.password} onChange={set('password')} autoComplete="new-password" />
+					<PasswordInput className="input" required minLength={10} value={f.password} onChange={set('password')} autoComplete="new-password" />
 				</Field>
 				{error && <ErrorNote message={error} />}
 				<Button type="submit" loading={busy} className="h-11 w-full">

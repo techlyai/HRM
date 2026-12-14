@@ -6,6 +6,7 @@ import { AuthShell } from '@/components/auth-shell';
 import { Button, ErrorNote, Field, Loading } from '@/components/ui';
 import { api, errorText } from '@/lib/api';
 import { getSetupStatus, SetupStatus } from '@/lib/setup';
+import { PasswordInput } from '@/components/password-input';
 
 function AdminForm() {
 	const router = useRouter();
@@ -34,7 +35,7 @@ function AdminForm() {
 				<input className="input" type="email" required value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} autoComplete="email" autoFocus />
 			</Field>
 			<Field label="Password">
-				<input className="input" type="password" required value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} autoComplete="current-password" />
+				<PasswordInput className="input" required value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} autoComplete="current-password" />
 			</Field>
 			{error && <ErrorNote message={error} />}
 			<Button type="submit" loading={busy} className="h-11 w-full">
