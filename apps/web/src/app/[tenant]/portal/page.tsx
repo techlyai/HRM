@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { FaceCapture } from '@/components/face-capture';
 import { SelfieCapture } from '@/components/selfie-capture';
+import { CountUp } from '@/components/motion';
 import { usePortal } from '@/components/portal-context';
 import { Button, cx, Loading, useApiData } from '@/components/ui';
 import { api, errorText } from '@/lib/api';
@@ -223,7 +224,7 @@ export default function PortalHome() {
 	return (
 		<div className="rise space-y-6">
 			{/* Greeting */}
-			<div className="flex flex-wrap items-end justify-between gap-2">
+			<div className="rise flex flex-wrap items-end justify-between gap-2">
 				<div>
 					<p className="text-[13px] text-muted">{fmtDate(now, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }, tz)}</p>
 					<h1 className="mt-0.5 text-[24px] leading-tight font-semibold tracking-[-0.02em] lg:text-[28px]">
@@ -240,12 +241,12 @@ export default function PortalHome() {
 
 			<div className="grid gap-6 lg:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)] lg:items-start">
 				{/* ---------- Main column ---------- */}
-				<div className="space-y-6">
+				<div className="stagger space-y-6">
 					{/* Attendance widget: clock, today's figures, IN / OUT / VIEW */}
 					<section className="overflow-hidden rounded-[26px] border border-line bg-surface shadow-soft">
 						<div className="relative overflow-hidden bg-gradient-to-br from-[#123527] via-[#1b4a36] to-[#2a6a4c] p-5 text-white sm:p-6">
-							<div className="pointer-events-none absolute -top-16 -right-12 size-52 rounded-full bg-white/[0.06]" />
-							<div className="pointer-events-none absolute -bottom-24 left-1/3 size-52 rounded-full bg-[#d4a95a]/10" />
+							<div className="drift pointer-events-none absolute -top-16 -right-12 size-52 rounded-full bg-[#7fe0b0]/15 blur-2xl" />
+							<div className="drift pointer-events-none absolute -bottom-24 left-1/3 size-52 rounded-full bg-[#d4a95a]/20 blur-2xl" style={{ animationDelay: '-4.5s' }} />
 							<div className="relative flex flex-wrap items-start justify-between gap-3">
 								<div>
 									<div className="text-[11px] font-semibold tracking-[0.12em] text-white/60 uppercase">Today’s attendance</div>
@@ -271,7 +272,7 @@ export default function PortalHome() {
 											<span className="num">{progress}% of {hm(shiftMinutes)}</span>
 										</div>
 										<div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-white/15">
-											<div className="h-full rounded-full bg-gradient-to-r from-[#7fe0b0] to-[#d4a95a] transition-[width] duration-700" style={{ width: `${progress}%` }} />
+											<div className="grow-x h-full rounded-full bg-gradient-to-r from-[#7fe0b0] to-[#d4a95a] transition-[width] duration-700" style={{ width: `${progress}%` }} />
 										</div>
 									</div>
 								</>
@@ -303,7 +304,7 @@ export default function PortalHome() {
 							<SectionTitle title="Quick actions" />
 							<div className="grid grid-cols-3 gap-3">
 								{quick.map((q, i) => (
-									<Link key={q.href} href={`${q.href}?new=1`} className="card flex flex-col items-center gap-2.5 px-2 py-4 text-center transition hover:-translate-y-0.5 hover:shadow-md active:scale-[0.98] sm:flex-row sm:px-4 sm:text-left">
+									<Link key={q.href} href={`${q.href}?new=1`} className="card lift flex flex-col items-center gap-2.5 px-2 py-4 text-center active:scale-[0.98] sm:flex-row sm:px-4 sm:text-left">
 										<span className={cx('grid size-11 shrink-0 place-items-center rounded-xl', QUICK_TONE[i % QUICK_TONE.length])}><q.icon className="size-5" strokeWidth={1.9} /></span>
 										<span className="min-w-0">
 											<span className="block text-[13px] leading-tight font-semibold sm:text-[14px]">{q.label}</span>
@@ -343,7 +344,7 @@ export default function PortalHome() {
 				</div>
 
 				{/* ---------- Side column ---------- */}
-				<div className="space-y-6">
+				<div className="stagger space-y-6">
 					{m && (
 						<section className="card p-5">
 							<div className="flex items-center gap-4">
@@ -380,7 +381,7 @@ export default function PortalHome() {
 											</span>
 										</div>
 										<div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-surface-2">
-											<div className="h-full rounded-full bg-accent" style={{ width: `${b.quota ? Math.round((b.available / b.quota) * 100) : 0}%` }} />
+											<div className="grow-x h-full rounded-full bg-gradient-to-r from-accent to-in" style={{ width: `${b.quota ? Math.round((b.available / b.quota) * 100) : 0}%` }} />
 										</div>
 										{b.pending > 0 && <div className="mt-1 text-[11px] text-warn">{b.pending} day{b.pending === 1 ? '' : 's'} pending approval</div>}
 									</div>
@@ -430,14 +431,14 @@ export default function PortalHome() {
 							<div className="text-center">
 								{flow.result?.accepted ? (
 									<>
-										<CheckCircle2 className="mx-auto size-16 text-in" strokeWidth={1.6} />
+										<div className="pop relative mx-auto grid size-20 place-items-center"><span className="pulse-ring absolute inset-0 rounded-full" /><CheckCircle2 className="relative size-16 text-in" strokeWidth={1.6} /></div>
 										<h2 className="mt-4 text-[22px] font-semibold">{flow.type === 'IN' ? 'Checked in' : 'Checked out'}</h2>
 										<p className="num mt-1 text-[32px] font-medium tracking-[-0.02em]">{fmtTime(flow.result.serverTime ?? new Date().toISOString(), tz)}</p>
 										{flow.type === 'OUT' && flow.result.workedMinutes != null && <p className="mt-1 text-[14px] text-muted">Worked {hm(flow.result.workedMinutes)} today</p>}
 									</>
 								) : (
 									<>
-										<XCircle className="mx-auto size-16 text-out" strokeWidth={1.6} />
+										<XCircle className="pop mx-auto size-16 text-out" strokeWidth={1.6} />
 										<h2 className="mt-4 text-[20px] font-semibold">Attendance not marked</h2>
 										<p className="mx-auto mt-2 max-w-sm text-[15px] leading-relaxed text-ink-2">{flow.error ?? flow.result?.reason}</p>
 										{flow.result?.distanceMeters != null && <p className="num mt-2 text-[12.5px] text-muted">You are about {Math.round(flow.result.distanceMeters)} m from {e.officeLocation?.name ?? 'the office'}.</p>}
@@ -470,12 +471,10 @@ function SectionTitle({ title, href, action = 'View all', inCard }: { title: str
 
 function HeroStat({ label, value, note }: { label: string; value: string; note?: string }) {
 	return (
-		<div className="rounded-2xl bg-white/10 px-3 py-2.5 ring-1 ring-white/10">
+		<div className="rounded-2xl bg-white/10 px-3 py-2.5 ring-1 ring-white/10 backdrop-blur-sm transition hover:bg-white/15">
 			<div className="text-[11px] text-white/60">{label}</div>
-			<div className="num mt-0.5 flex items-baseline gap-1.5 text-[18px] font-semibold">
-				{value}
-				{note && <span className="rounded-full bg-gold/90 px-1.5 text-[10px] font-medium">{note}</span>}
-			</div>
+			<div className="num mt-0.5 text-[17px] leading-tight font-semibold whitespace-nowrap">{value}</div>
+			{note && <span className="mt-1 inline-block rounded-full bg-gold/90 px-1.5 text-[10px] font-medium">{note}</span>}
 		</div>
 	);
 }
@@ -487,17 +486,17 @@ function Ring({ value }: { value: number }) {
 		<div className="relative grid size-[68px] shrink-0 place-items-center">
 			<svg viewBox="0 0 64 64" className="absolute inset-0 -rotate-90">
 				<circle cx="32" cy="32" r={r} fill="none" strokeWidth="6" className="stroke-surface-2" />
-				<circle cx="32" cy="32" r={r} fill="none" strokeWidth="6" strokeLinecap="round" className="stroke-in transition-all duration-700" strokeDasharray={c} strokeDashoffset={c * (1 - value / 100)} />
+				<circle cx="32" cy="32" r={r} fill="none" strokeWidth="6" strokeLinecap="round" className="stroke-in" strokeDasharray={c} strokeDashoffset={c * (1 - value / 100)} style={{ transition: 'stroke-dashoffset 1.1s cubic-bezier(.2,.7,.2,1)' }} />
 			</svg>
-			<span className="num text-[15px] font-semibold">{value}%</span>
+			<span className="num text-[15px] font-semibold"><CountUp value={value} />%</span>
 		</div>
 	);
 }
 
 function Tile({ label, value, className }: { label: string; value: number; className: string }) {
 	return (
-		<div className={cx('rounded-xl px-1 py-2.5 text-center', className)}>
-			<div className="num text-[19px] leading-none font-semibold">{value}</div>
+		<div className={cx('rounded-xl px-1 py-2.5 text-center transition hover:scale-[1.04]', className)}>
+			<div className="num text-[19px] leading-none font-semibold"><CountUp value={value} /></div>
 			<div className="mt-1 text-[10.5px] font-medium opacity-80">{label}</div>
 		</div>
 	);
@@ -511,14 +510,16 @@ function PunchButton({ kind, disabled, hint, onClick }: { kind: 'IN' | 'OUT'; di
 			disabled={disabled}
 			onClick={onClick}
 			className={cx(
-				'flex h-32 flex-col items-center justify-center gap-2 rounded-[20px] px-3 transition active:scale-[0.98] sm:flex-row sm:gap-3',
+				'group relative flex h-32 flex-col items-center justify-center gap-2 overflow-hidden rounded-[20px] px-3 transition enabled:hover:-translate-y-0.5 active:scale-[0.97] sm:flex-row sm:gap-3',
+				!disabled && isIn && 'pulse-ring',
 				isIn
 					? 'bg-gradient-to-br from-[#1f9a64] to-[#13744a] text-white shadow-lg shadow-in/30 disabled:from-in-soft disabled:to-in-soft disabled:text-in disabled:shadow-none'
 					: 'bg-gradient-to-br from-[#e0503f] to-[#b8352a] text-white shadow-lg shadow-out/30 disabled:from-out-soft disabled:to-out-soft disabled:text-out disabled:shadow-none',
 				'disabled:opacity-75',
 			)}
 		>
-			<span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-white/15"><Icon className="size-6" strokeWidth={2} /></span>
+			{!disabled && <span className="pointer-events-none absolute inset-y-0 -left-1/2 w-1/3 skew-x-[-20deg] bg-white/20 blur-md transition-all duration-700 group-hover:left-[130%]" />}
+			<span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-white/15 transition group-enabled:group-hover:scale-110"><Icon className="size-6" strokeWidth={2} /></span>
 			<span className="text-center sm:text-left">
 				<span className="block text-[26px] leading-none font-bold tracking-[0.08em]">{kind}</span>
 				<span className="mt-1 block text-[11px] whitespace-nowrap opacity-85">{hint}</span>

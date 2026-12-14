@@ -191,10 +191,87 @@
 .pulse-ring {
 	animation: pulse-ring 1.8s ease-out infinite;
 }
+/* Staggered entrance: children rise one after another */
+.stagger > * {
+	animation: rise 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+.stagger > *:nth-child(2) { animation-delay: 60ms; }
+.stagger > *:nth-child(3) { animation-delay: 120ms; }
+.stagger > *:nth-child(4) { animation-delay: 180ms; }
+.stagger > *:nth-child(5) { animation-delay: 240ms; }
+.stagger > *:nth-child(6) { animation-delay: 300ms; }
+.stagger > *:nth-child(7) { animation-delay: 360ms; }
+.stagger > *:nth-child(8) { animation-delay: 420ms; }
+.stagger > *:nth-child(n + 9) { animation-delay: 480ms; }
+
+/* Bars grow from zero */
+@keyframes grow-y {
+	from { transform: scaleY(0); }
+	to { transform: scaleY(1); }
+}
+.grow-y {
+	transform-origin: bottom;
+	animation: grow-y 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+@keyframes grow-x {
+	from { transform: scaleX(0); }
+	to { transform: scaleX(1); }
+}
+.grow-x {
+	transform-origin: left;
+	animation: grow-x 0.8s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+/* Slowly drifting glow behind hero cards */
+@keyframes drift {
+	0%, 100% { transform: translate(0, 0) scale(1); }
+	50% { transform: translate(-18px, 12px) scale(1.08); }
+}
+.drift {
+	animation: drift 9s ease-in-out infinite;
+}
+
+/* Lift on hover for interactive cards */
+.lift {
+	transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+.lift:hover {
+	transform: translateY(-2px);
+	box-shadow: 0 10px 28px -12px rgb(0 0 0 / 0.18);
+}
+
+/* Success tick draws itself */
+@keyframes pop {
+	0% { transform: scale(0.6); opacity: 0; }
+	60% { transform: scale(1.08); opacity: 1; }
+	100% { transform: scale(1); }
+}
+.pop {
+	animation: pop 0.45s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+/* Live dot */
+@keyframes blink {
+	0%, 100% { opacity: 1; }
+	50% { opacity: 0.35; }
+}
+.live-dot {
+	animation: blink 1.6s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
 	.rise,
-	.pulse-ring {
+	.pulse-ring,
+	.stagger > *,
+	.grow-y,
+	.grow-x,
+	.drift,
+	.pop,
+	.live-dot {
 		animation: none;
+	}
+	.lift:hover {
+		transform: none;
 	}
 }
 
