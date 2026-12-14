@@ -7,7 +7,7 @@ import { FaceCapture } from '@/components/face-capture';
 import { usePortal } from '@/components/portal-context';
 import { Button, cx, Loading, useApiData } from '@/components/ui';
 import { api, errorText } from '@/lib/api';
-import { fmtDate, fmtDateTime, fmtTime, hm } from '@/lib/format';
+import { fmtDate, fmtDateTime, fmtTime, hm, clock12 } from '@/lib/format';
 import { requestTypes } from './_components/nav';
 
 interface Today {
@@ -172,7 +172,7 @@ export default function PortalHome() {
 									<div className="num mt-2 text-[44px] leading-none font-medium tracking-[-0.03em]">{fmtTime(now, tz)}</div>
 									{e.shift && (
 										<div className="mt-2 flex items-center gap-1.5 text-[12.5px] text-white/70">
-											<Clock className="size-3.5" /> {e.shift.name} · <span className="num">{e.shift.startTime}–{e.shift.endTime}</span>
+											<Clock className="size-3.5" /> {e.shift.name} · <span className="num">{clock12(e.shift.startTime)} – {clock12(e.shift.endTime)}</span>
 										</div>
 									)}
 								</div>

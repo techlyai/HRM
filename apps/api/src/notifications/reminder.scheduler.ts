@@ -8,6 +8,12 @@ import { PrismaService } from '../prisma/prisma.service';
 import { resolveSettings } from '../settings/settings.schema';
 import { NotificationsService } from './notifications.service';
 
+/** '18:30' → '6:30 PM' for messages to employees. */
+const clock12 = (t: string) => {
+	const [h, m] = t.split(':').map(Number);
+	return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
+};
+
 export interface ReminderWindow {
 	kind: 'IN' | 'OUT';
 	dueAt: Date;
@@ -97,8 +103,8 @@ export class ReminderScheduler {
 							{
 								name: emp.firstName,
 								company: tenant.name,
-								shift_start: emp.shift!.startTime,
-								shift_end: emp.shift!.endTime,
+								shift_start: clock12(emp.shift!.startTime),
+								shift_end: clock12(emp.shift!.endTime),
 								link: link.url,
 							},
 							{ employeeId: emp.id, dedupeKey },

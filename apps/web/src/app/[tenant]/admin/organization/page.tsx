@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { useAdmin } from '@/components/admin-context';
 import { Badge, Button, Card, CardHeader, cx, Empty, ErrorNote, Field, Loading, Modal, PageHeader, Tabs, useApiData, useToast } from '@/components/ui';
 import { api, errorText } from '@/lib/api';
-import { fmtDate } from '@/lib/format';
+import { fmtDate, clock12 } from '@/lib/format';
 
 interface Ref {
 	departments: { id: string; name: string; _count: { employees: number } }[];
@@ -66,7 +66,7 @@ export default function OrganizationPage() {
 									<span className="text-[14.5px] font-semibold">{s.name}</span>
 									<span className="text-[12px] text-muted">{s._count.employees} employees</span>
 								</div>
-								<div className="num mt-3 flex items-center gap-2 text-[22px] tracking-[-0.01em]"><Clock className="size-4 text-gold" />{s.startTime} – {s.endTime}</div>
+								<div className="num mt-3 flex items-center gap-2 text-[22px] tracking-[-0.01em]"><Clock className="size-4 text-gold" />{clock12(s.startTime)} – {clock12(s.endTime)}</div>
 								<div className="mt-3 flex flex-wrap gap-1">
 									{DAYS.map((d, i) => <span key={d} className={cx('rounded px-1.5 py-0.5 text-[11px]', s.workDays.includes(i + 1) ? 'bg-accent-soft text-accent' : 'text-muted')}>{d}</span>)}
 								</div>

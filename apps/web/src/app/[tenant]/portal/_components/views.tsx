@@ -6,7 +6,7 @@ import { FaceCapture } from '@/components/face-capture';
 import { usePortal } from '@/components/portal-context';
 import { Badge, Button, cx, Empty, ErrorNote, Field, Loading, StatusBadge, useApiData, useToast } from '@/components/ui';
 import { api, errorText } from '@/lib/api';
-import { fmtDate, fmtDateTime, fmtTime, hm, initials, titleCase, todayIso } from '@/lib/format';
+import { fmtDate, fmtDateTime, fmtTime, hm, initials, titleCase, todayIso, clock12 } from '@/lib/format';
 
 interface Day {
 	date: string;
@@ -187,7 +187,7 @@ export function ShiftView() {
 		<div className="grid gap-4 lg:grid-cols-2 lg:items-start">
 			<div className="card p-5 lg:row-span-2">
 				<div className="text-[13px] text-muted">{s.name}</div>
-				<div className="num mt-1 text-[34px] font-medium tracking-[-0.02em]">{s.startTime} – {s.endTime}</div>
+				<div className="num mt-1 text-[34px] font-medium tracking-[-0.02em]">{clock12(s.startTime)} – {clock12(s.endTime)}</div>
 				<div className="mt-1 text-[13px] text-muted">{s.graceMinutes} minutes grace before you are marked late</div>
 				<div className="mt-4 flex gap-1.5">
 					{days.map((d, i) => <span key={d} className={cx('flex-1 rounded-lg py-1.5 text-center text-[12px]', s.workDays.includes(i + 1) ? 'bg-accent text-accent-ink' : 'bg-surface-2 text-muted')}>{d}</span>)}

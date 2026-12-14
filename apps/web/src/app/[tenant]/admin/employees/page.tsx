@@ -6,7 +6,7 @@ import { useState } from 'react';
 import { useAdmin } from '@/components/admin-context';
 import { Card, Empty, ErrorNote, Loading, PageHeader, StatusBadge, useApiData } from '@/components/ui';
 import { api } from '@/lib/api';
-import { fmtDate, initials, titleCase } from '@/lib/format';
+import { fmtDate, initials, titleCase, clock12 } from '@/lib/format';
 
 interface Row {
 	id: string;
@@ -103,7 +103,7 @@ export default function EmployeesPage() {
 												</td>
 												<td>{e.department?.name ?? <span className="text-muted">—</span>}</td>
 												<td>{e.officeLocation?.name ?? <span className="text-out">Not assigned</span>}</td>
-												<td className="num text-[13px]">{e.shift ? `${e.shift.startTime}–${e.shift.endTime}` : '—'}</td>
+												<td className="num text-[13px]">{e.shift ? `${clock12(e.shift.startTime)} – ${clock12(e.shift.endTime)}` : '—'}</td>
 												<td className="text-muted">{fmtDate(e.joiningDate)}</td>
 												<td><StatusBadge status={e.status} /></td>
 											</tr>

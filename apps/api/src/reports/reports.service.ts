@@ -122,7 +122,7 @@ export class ReportsService {
 	}
 
 	private fmtTime(d: Date | null, tz: string) {
-		return d ? DateTime.fromJSDate(d, { zone: tz }).toFormat('HH:mm') : '-';
+		return d ? DateTime.fromJSDate(d, { zone: tz }).toFormat('h:mm a') : '-';
 	}
 
 	private summarise(rows: RegisterRow[]) {
