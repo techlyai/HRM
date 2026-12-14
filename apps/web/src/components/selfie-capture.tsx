@@ -56,21 +56,21 @@ export function SelfieCapture({ title, onDone, onCancel }: { title: string; onDo
 	}
 
 	return (
-		<div className="space-y-4">
+		<div className="space-y-3">
 			<div className="text-center">
 				<div className="text-[16px] font-semibold">{title}</div>
-				<div className="text-[13px] text-muted">Take a clear photo of your face</div>
+				<div className="text-[12.5px] text-muted">Take a clear photo of your face</div>
 			</div>
 			{error ? (
 				<div className="rounded-xl bg-out-soft px-4 py-3 text-[13px] text-out">{error}</div>
 			) : (
-				<div className="relative mx-auto aspect-[3/4] w-full max-w-[300px] overflow-hidden rounded-2xl bg-black">
+				<div className="relative mx-auto aspect-[3/4] h-[min(46dvh,340px)] overflow-hidden rounded-2xl bg-black">
 					<video ref={video} playsInline muted className={`h-full w-full -scale-x-100 object-cover ${shot ? 'hidden' : ''}`} />
 					{shot && <img src={shot} alt="Your photo" className="h-full w-full object-cover" />}
 					{!ready && !shot && <div className="absolute inset-0 grid place-items-center text-[13px] text-white/70">Starting camera…</div>}
 				</div>
 			)}
-			<div className="flex gap-2">
+			<div className="flex gap-2 pt-1">
 				<Button variant="secondary" className="flex-1" onClick={shot ? () => setShot(null) : onCancel}>
 					{shot ? (
 						<>

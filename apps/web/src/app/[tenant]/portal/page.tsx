@@ -422,7 +422,7 @@ export default function PortalHome() {
 
 			{flow && (
 				<div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 backdrop-blur-[2px] sm:items-center">
-					<div className="rise w-full max-w-lg rounded-t-[28px] bg-surface p-6 pb-10 sm:rounded-[28px]">
+					<div className="rise max-h-[100dvh] w-full max-w-lg overflow-y-auto rounded-t-[28px] bg-surface p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:rounded-[28px] sm:p-6">
 						{flow.stage === 'locating' && <Waiting title={`Marking ${flow.type}`} text="Getting your precise location…" />}
 						{flow.stage === 'sending' && <Waiting title={`Marking ${flow.type}`} text="Verifying…" />}
 						{flow.stage === 'face' && flow.pos && <FaceCapture mode="verify" onCancel={() => setFlow(null)} onDone={(ticket) => (me.selfieRequired ? setFlow({ type: flow.type, stage: 'photo', pos: flow.pos, faceTicket: ticket }) : send(flow.type, flow.pos!, ticket))} />}
