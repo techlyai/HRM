@@ -139,6 +139,11 @@ export class EmployeesService {
 	 */
 	async create(admin: AdminSession, ctx: RequestContext, body: unknown) {
 		const input = parse(employeeSchema, body);
+		if (!input.officeLocationId) {
+			// Default to the company's only active office so attendance is never blocked by a missing assignment.
+			const offices = await this.prisma.officeLocation.findMany({ where: { tenantId: admin.tenantId, isActive: true }, select: { id: true }, take: 2 });
+			if (offices.length === 1) input.officeLocationId = offices[0].id;
+		}
 		await this.assertRefs(admin.tenantId, input);
 		const aadhaar = input.aadhaarNumber || undefined;
 		await this.assertUniqueIdentity(admin.tenantId, aadhaar);

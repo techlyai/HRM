@@ -109,11 +109,16 @@ export class AttendanceService {
 	): Promise<PunchResult> {
 		const tenant = await this.prisma.tenant.findUniqueOrThrow({ where: { id: employee.tenantId } });
 		const settings = resolveSettings(tenant.settings);
-		const fence = employee.officeLocationId
+		let fence = employee.officeLocationId
 			? await this.prisma.officeLocation.findFirst({
 					where: { id: employee.officeLocationId, tenantId: tenant.id, isActive: true },
 				})
 			: null;
+		// No office assigned but the company has exactly one active office: that office is unambiguous.
+		if (!fence && !employee.officeLocationId) {
+			const offices = await this.prisma.officeLocation.findMany({ where: { tenantId: tenant.id, isActive: true }, take: 2 });
+			if (offices.length === 1) fence = offices[0];
+		}
 		const hasFaceProfile =
 			settings.face.enabled && (await this.prisma.faceProfile.count({ where: { employeeId: employee.id } })) > 0;
 

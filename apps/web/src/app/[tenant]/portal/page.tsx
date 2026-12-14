@@ -58,6 +58,83 @@ function locate(): Promise<GeolocationPosition> {
 	});
 }
 
+type LocStatus = 'checking' | 'on' | 'off' | 'denied' | 'unsupported';
+
+/** Live state of the phone's location: IN/OUT stay disabled until a GPS fix is possible. */
+function useLocationStatus() {
+	const [status, setStatus] = useState<LocStatus>('checking');
+	const probe = () => {
+		if (!navigator.geolocation) return setStatus('unsupported');
+		setStatus('checking');
+		navigator.geolocation.getCurrentPosition(
+			() => setStatus('on'),
+			(e) => setStatus(e.code === e.PERMISSION_DENIED ? 'denied' : 'off'),
+			{ enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 },
+		);
+	};
+	useEffect(() => {
+		if (!navigator.geolocation) return setStatus('unsupported');
+		let perm: PermissionStatus | null = null;
+		const onChange = () => (perm?.state === 'denied' ? setStatus('denied') : probe());
+		navigator.permissions
+			?.query({ name: 'geolocation' })
+			.then((p) => {
+				perm = p;
+				p.addEventListener('change', onChange);
+				if (p.state === 'denied') setStatus('denied');
+				else if (p.state === 'granted') probe();
+				else setStatus('off');
+			})
+			.catch(() => probe()) ?? probe();
+		const onVisible = () => document.visibilityState === 'visible' && perm?.state !== 'denied' && probe();
+		document.addEventListener('visibilitychange', onVisible);
+		return () => {
+			perm?.removeEventListener('change', onChange);
+			document.removeEventListener('visibilitychange', onVisible);
+		};
+	}, []);
+	return { status, probe };
+}
+
+function LocationGate({ status, onEnable }: { status: LocStatus; onEnable: () => void }) {
+	if (status === 'on')
+		return (
+			<div className="flex items-center gap-2 rounded-xl bg-in-soft px-4 py-2.5 text-[13px] font-medium text-in">
+				<MapPin className="size-4" /> Location is on
+			</div>
+		);
+	if (status === 'checking')
+		return (
+			<div className="flex items-center gap-2 rounded-xl bg-surface-2 px-4 py-2.5 text-[13px] text-muted">
+				<MapPin className="size-4 animate-pulse" /> Checking your location…
+			</div>
+		);
+	const text =
+		status === 'denied'
+			? 'Location is blocked for this site. Open your browser settings → Site settings → Location → Allow, then come back.'
+			: status === 'unsupported'
+				? 'This browser cannot share your location. Open the link in Chrome or Safari.'
+				: 'Turn on location (GPS) on your phone to check in or out.';
+	return (
+		<div className="rounded-xl bg-warn-soft px-4 py-3 text-[13px] text-warn">
+			<div className="flex items-start gap-2">
+				<MapPin className="mt-0.5 size-4 shrink-0" />
+				<span>{text}</span>
+			</div>
+			{status === 'off' && (
+				<Button className="mt-2.5 w-full" onClick={onEnable}>
+					Turn on location
+				</Button>
+			)}
+			{status === 'denied' && (
+				<Button variant="secondary" className="mt-2.5 w-full" onClick={onEnable}>
+					I have allowed it, check again
+				</Button>
+			)}
+		</div>
+	);
+}
+
 const optional = <T,>(p: Promise<T>) => p.catch(() => null);
 const QUICK_TONE = ['bg-in-soft text-in', 'bg-info-soft text-info', 'bg-warn-soft text-warn', 'bg-accent-soft text-accent'];
 
@@ -67,6 +144,7 @@ export default function PortalHome() {
 	const { me, base } = usePortal();
 	const mods = me.modules;
 	const today = useApiData(() => api<Today>('/portal/attendance/today'), []);
+	const loc = useLocationStatus();
 	const monthly = useApiData(() => (mods.monthlyAttendance.enabled ? optional(api<Monthly>('/portal/attendance/monthly')) : Promise.resolve(null)), []);
 	const balances = useApiData(() => (mods.leave.enabled ? optional(api<Balance[]>('/portal/leave/balances')) : Promise.resolve(null)), []);
 	const holidays = useApiData(() => (mods.holidayCalendar.enabled ? optional(api<Holiday[]>('/portal/holidays')) : Promise.resolve(null)), []);
@@ -202,9 +280,10 @@ export default function PortalHome() {
 
 						<div className="space-y-3 p-4 sm:p-5">
 							{!e.officeLocation && <div className="rounded-xl bg-warn-soft px-4 py-3 text-[13px] text-warn">No office location is assigned to you yet. Ask your admin before marking attendance.</div>}
+							{(t?.canPunchIn || t?.canPunchOut) && <LocationGate status={loc.status} onEnable={loc.probe} />}
 							<div className="grid grid-cols-2 gap-3">
-								<PunchButton kind="IN" disabled={!t?.canPunchIn || !!flow} hint={t && !t.canPunchIn ? (t.lastOut ? 'Done for today' : 'Checked in') : 'Tap to check in'} onClick={() => start('IN')} />
-								<PunchButton kind="OUT" disabled={!t?.canPunchOut || !!flow} hint={t && !t.canPunchOut ? (t.lastOut ? 'Checked out' : 'Check in first') : 'Tap to check out'} onClick={() => start('OUT')} />
+								<PunchButton kind="IN" disabled={!t?.canPunchIn || !!flow || loc.status !== 'on'} hint={t && !t.canPunchIn ? (t.lastOut ? 'Done for today' : 'Checked in') : 'Tap to check in'} onClick={() => start('IN')} />
+								<PunchButton kind="OUT" disabled={!t?.canPunchOut || !!flow || loc.status !== 'on'} hint={t && !t.canPunchOut ? (t.lastOut ? 'Checked out' : 'Check in first') : 'Tap to check out'} onClick={() => start('OUT')} />
 							</div>
 							<Link href={`${base}/view`} className="flex h-16 items-center gap-4 rounded-[20px] bg-accent px-5 text-accent-ink shadow-lg shadow-accent/15 transition hover:brightness-110 active:scale-[0.99]">
 								<span className="grid size-10 place-items-center rounded-xl bg-white/10"><LayoutGrid className="size-5" strokeWidth={1.8} /></span>
