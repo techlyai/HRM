@@ -47,6 +47,7 @@ export interface PortalMe {
 		notifications: { enabled: boolean };
 	};
 	face: { enabled: boolean; requiredForPunch: boolean };
+	selfieRequired: boolean;
 	unreadNotifications: number;
 }
 

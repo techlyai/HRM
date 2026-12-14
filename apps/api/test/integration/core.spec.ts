@@ -296,6 +296,31 @@ describe('GPS attendance engine', () => {
 		expect((await emp.get('/api/portal/attendance/today')).body.canPunchIn).toBe(true);
 	});
 
+	it('requires a selfie by default, stores it with the punch, and shows it to admins only', async () => {
+		const { emp, employee } = await newEmployeeSession();
+		const none = await emp.post('/api/portal/attendance/punch', punchBody('IN', { photo: null }));
+		expect(none.status).toBe(400);
+		expect(none.body.message).toMatch(/photo/i);
+		expect((await emp.post('/api/portal/attendance/punch', punchBody('IN', { photo: 'data:image/png;base64,iVBORw0KGgo=' }))).status).toBe(400);
+		const ok = await emp.post('/api/portal/attendance/punch', punchBody('IN'));
+		expect(ok.body.accepted).toBe(true);
+		const ev = await prisma.attendanceEvent.findUniqueOrThrow({ where: { id: ok.body.eventId } });
+		expect(ev.photoKey).toMatch(/\/punch\/.+\.jpg$/);
+		const img = await md.get(`/api/admin/attendance/events/${ev.id}/photo`);
+		expect(img.status).toBe(200);
+		expect(img.headers['content-type']).toBe('image/jpeg');
+		expect((await emp.get(`/api/admin/attendance/events/${ev.id}/photo`)).status).toBe(401);
+		expect(employee.id).toBeTruthy();
+	});
+
+	it('uses the company\'s only office when an employee has none assigned (single-office company)', async () => {
+		const { emp, employee } = await newEmployeeSession();
+		await prisma.employee.update({ where: { id: employee.id }, data: { officeLocationId: null } });
+		// punch-co has exactly one office (setupOrg), so it is used automatically
+		const res = await emp.post('/api/portal/attendance/punch', punchBody('IN'));
+		expect(res.body.accepted).toBe(true);
+	});
+
 	it('accepts IN inside the fence, blocks duplicate IN, accepts OUT with duration, blocks duplicate OUT', async () => {
 		const { emp } = await newEmployeeSession();
 		const inRes = await emp.post('/api/portal/attendance/punch', punchBody('IN'));
@@ -338,7 +363,8 @@ describe('GPS attendance engine', () => {
 		expect(await prisma.attendanceEvent.count({ where: { employeeId: employee.id } })).toBe(8);
 	});
 
-	it('rejects employees without an assigned office location', async () => {
+	it('rejects employees without an assigned office location when the company has several offices', async () => {
+		await md.post('/api/admin/org/locations', { name: 'Branch', address: 'Far away', latitude: OFFICE.latitude + 1, longitude: OFFICE.longitude + 1, radiusMeters: 150, maxAccuracyMeters: 100 });
 		const { employee, temporaryPassword } = await createEmployee(md, org, { officeLocationId: null });
 		const emp = await employeeSession(app, slug, employee.employeeCode, temporaryPassword);
 		const res = await emp.post('/api/portal/attendance/punch', punchBody('IN'));

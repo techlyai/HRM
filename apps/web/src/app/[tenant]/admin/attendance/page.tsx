@@ -35,6 +35,7 @@ interface Event {
 	confidence: number;
 	riskFlags: string[];
 	faceVerified: boolean;
+	photoKey: string | null;
 	ip: string | null;
 	voidsEventId: string | null;
 	note: string | null;
@@ -141,6 +142,7 @@ export default function AttendancePage() {
 	const [filter, setFilter] = useState('ALL');
 	const [correction, setCorrection] = useState<{ employeeId?: string; date?: string } | null>(null);
 	const [voiding, setVoiding] = useState<Event | null>(null);
+	const [photo, setPhoto] = useState<Event | null>(null);
 	const [sending, setSending] = useState(false);
 	const qs = `from=${range.from}&to=${range.to}`;
 	const reg = useApiData(() => api<{ from: string; to: string; timezone: string; rows: (RegisterRow & { date: string })[]; summary: Summary[] }>(`/admin/attendance/register?${qs}`), [qs]);
@@ -346,12 +348,21 @@ export default function AttendancePage() {
 						<div className="overflow-x-auto">
 							<table className="table-pro">
 								<thead>
-									<tr><th>Time</th><th>Employee</th><th>Punch</th><th>Result</th><th>Distance</th><th>Confidence</th><th>Signals</th>{can('attendance.correct') && <th />}</tr>
+									<tr><th>Time</th><th>Photo</th><th>Employee</th><th>Punch</th><th>Result</th><th>Distance</th><th>Confidence</th><th>Signals</th>{can('attendance.correct') && <th />}</tr>
 								</thead>
 								<tbody>
 									{events.data.map((e) => (
 										<tr key={e.id} className={cx(e.voidsEventId && 'opacity-70')}>
 											<td className="num whitespace-nowrap">{isRange ? fmtDateTime(e.effectiveTime, tz) : fmtTime(e.effectiveTime, tz)}</td>
+											<td>
+												{e.photoKey ? (
+													<button onClick={() => setPhoto(e)} className="block size-11 overflow-hidden rounded-lg border border-line" title="View photo">
+														<img src={`/api/admin/attendance/events/${e.id}/photo`} alt="" loading="lazy" className="size-full object-cover" />
+													</button>
+												) : (
+													<span className="text-[12px] text-muted">—</span>
+												)}
+											</td>
 											<td>
 												<div className="font-medium">{e.employee.firstName} {e.employee.lastName ?? ''}</div>
 												<div className="num text-[12px] text-muted">{e.employee.employeeCode}</div>
@@ -395,6 +406,15 @@ export default function AttendancePage() {
 
 			{correction && <CorrectionModal date={correction.date ?? range.to} employeeId={correction.employeeId} onClose={() => setCorrection(null)} onDone={() => (setCorrection(null), reg.reload(), events.reload(), toast('ok', 'Correction recorded'))} />}
 			{sending && <SendLinksModal onClose={() => setSending(false)} />}
+			{photo && (
+				<Modal open onClose={() => setPhoto(null)} title={`${photo.employee.firstName} ${photo.employee.lastName ?? ''} · ${photo.type} · ${fmtDateTime(photo.effectiveTime, tz)}`}>
+					<img src={`/api/admin/attendance/events/${photo.id}/photo`} alt="Punch photo" className="mx-auto max-h-[70vh] rounded-xl" />
+					<div className="mt-3 text-center text-[13px] text-muted">
+						{photo.accepted ? 'Accepted' : `Rejected: ${photo.rejectReason ?? ''}`}
+						{photo.distanceMeters != null && ` · ${Math.round(photo.distanceMeters)} m from office`}
+					</div>
+				</Modal>
+			)}
 			{voiding && <VoidModal ev={voiding} onClose={() => setVoiding(null)} onDone={() => (setVoiding(null), reg.reload(), events.reload(), toast('ok', 'Punch voided; history kept'))} />}
 		</>
 	);

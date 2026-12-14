@@ -357,6 +357,8 @@ model AttendanceEvent {
   confidence       Int             @default(0)
   riskFlags        Json            @default("[]")
   faceVerified     Boolean         @default(false)
+  // Selfie taken at punch time (private storage key, served only to admins)
+  photoKey         String?
   ip               String?
   userAgent        String?
   deviceId         String?

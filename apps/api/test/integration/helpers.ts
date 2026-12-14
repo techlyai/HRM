@@ -106,7 +106,10 @@ export async function employeeSession(app: INestApplication, slug: string, code:
 }
 
 let nonceSeq = 0;
-export function punchBody(type: 'IN' | 'OUT', over: Partial<{ latitude: number; longitude: number; accuracy: number; nonce: string; deviceId: string; positionTimestamp: number }> = {}) {
+/** Smallest valid JPEG (1x1 px), sent as the punch selfie. */
+export const TEST_PHOTO = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=';
+
+export function punchBody(type: 'IN' | 'OUT', over: Partial<{ latitude: number; longitude: number; accuracy: number; nonce: string; deviceId: string; positionTimestamp: number; photo: string | null }> = {}) {
 	nonceSeq++;
 	return {
 		type,
@@ -116,6 +119,7 @@ export function punchBody(type: 'IN' | 'OUT', over: Partial<{ latitude: number; 
 		positionTimestamp: Date.now(),
 		deviceId: 'device-test-1',
 		nonce: crypto.randomUUID(),
+		photo: TEST_PHOTO,
 		...over,
 	};
 }

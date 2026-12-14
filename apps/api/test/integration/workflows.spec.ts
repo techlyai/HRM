@@ -534,7 +534,7 @@ describe('Report accuracy', () => {
 
 		const daily = (await md.get(`/api/admin/reports/daily?date=${d(1)}`)).body;
 		const anitaDay = daily.rows.find((r: { name: string }) => r.name.startsWith('Anita'));
-		expect(anitaDay).toMatchObject({ in: '10:00', out: '18:30', worked: '8h 30m', late: '30m', status: 'PRESENT' });
+		expect(anitaDay).toMatchObject({ in: '10:00 AM', out: '6:30 PM', worked: '8h 30m', late: '30m', status: 'PRESENT' });
 		expect((await md.get(`/api/admin/reports/daily?date=${d(3)}`)).body.rows[0].status).toBe('HOLIDAY');
 
 		const late = (await md.get(`/api/admin/reports/late?from=${d(0)}&to=${d(6)}`)).body;

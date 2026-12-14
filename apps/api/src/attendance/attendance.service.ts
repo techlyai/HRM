@@ -12,6 +12,7 @@ type Tx = Prisma.TransactionClient;
 export interface PunchInput extends LocationInput {
 	type: PunchType;
 	nonce: string;
+	photoKey?: string | null;
 }
 
 export interface PunchResult extends Verification {
@@ -196,6 +197,7 @@ export class AttendanceService {
 						confidence: v.confidence,
 						riskFlags: v.flags,
 						faceVerified: opts.faceVerified,
+						photoKey: input.photoKey ?? null,
 						ip: ctx.ip,
 						userAgent: ctx.userAgent?.slice(0, 300) ?? null,
 						deviceId: input.deviceId ?? null,

@@ -35,7 +35,7 @@ interface Settings {
 		notifications: { enabled: boolean };
 	};
 	geofence: { toleranceMeters: number; maxPositionAgeSeconds: number; minConfidence: number; maxTravelSpeedKmh: number; blockNewDevice: boolean };
-	attendance: { minWorkMinutesForPresent: number };
+	attendance: { minWorkMinutesForPresent: number; selfieRequired: boolean };
 	whatsapp: { enabled: boolean; minutesBeforeShift: number; sendOutReminder: boolean; linkTtlMinutes: number };
 	email: { enabled: boolean };
 	face: { enabled: boolean; requiredForPunch: boolean; matchThreshold: number; retentionDays: number };
@@ -151,6 +151,7 @@ export default function SettingsPage() {
 						<CardHeader title="Day calculation" />
 						<div className="p-5">
 							<Num label="Minimum worked minutes for Present" hint="Less is marked Incomplete. Late marking uses each shift's grace minutes." value={s.attendance.minWorkMinutesForPresent} min={0} max={720} onChange={(n) => patch('attendance', { minWorkMinutesForPresent: n })} />
+							<Toggle label="Take a photo with every check-in and check-out" description="Employees take a selfie with the front camera; you see it in Attendance → punch log." checked={s.attendance.selfieRequired} onChange={(v) => patch('attendance', { selfieRequired: v })} />
 						</div>
 					</Card>
 				</div>

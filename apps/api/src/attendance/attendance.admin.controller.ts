@@ -1,4 +1,5 @@
-import { BadRequestException, Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, HttpCode, NotFoundException, Param, ParseUUIDPipe, Post, Query, Res } from '@nestjs/common';
+import type { Response } from 'express';
 import { z } from 'zod';
 import { Admin, AdminAccess, AdminSession, ReqCtx, RequestContext } from '../common/auth';
 import { dateOnly, eachDate, localDate } from '../common/time';
@@ -23,6 +24,7 @@ interface EmployeeSummary {
 import { parse, zDate, zTime } from '../common/validation';
 import { PrismaService } from '../prisma/prisma.service';
 import { ReportsService } from '../reports/reports.service';
+import { StorageService } from '../storage/storage.service';
 import { AttendanceService } from './attendance.service';
 
 @Controller('admin/attendance')
@@ -31,6 +33,7 @@ export class AttendanceAdminController {
 		private readonly prisma: PrismaService,
 		private readonly attendance: AttendanceService,
 		private readonly reports: ReportsService,
+		private readonly storage: StorageService,
 	) {}
 
 	/** Resolve ?from=&to= (or legacy ?date=) to a validated inclusive range in the company timezone. */
@@ -88,6 +91,20 @@ export class AttendanceAdminController {
 			orderBy: { serverTime: 'desc' },
 			take: 1000,
 		});
+	}
+
+	/** The selfie taken with a punch, served inline to admins only. */
+	@AdminAccess('attendance.view')
+	@Get('events/:id/photo')
+	async photo(@Admin() a: AdminSession, @Param('id', ParseUUIDPipe) id: string, @Res() res: Response) {
+		const ev = await this.prisma.attendanceEvent.findFirst({ where: { id, tenantId: a.tenantId }, select: { photoKey: true } });
+		if (!ev?.photoKey) throw new NotFoundException('No photo for this punch');
+		const buf = await this.storage.read(ev.photoKey);
+		res.setHeader('Content-Type', 'image/jpeg');
+		res.setHeader('Content-Disposition', 'inline');
+		res.setHeader('X-Content-Type-Options', 'nosniff');
+		res.setHeader('Cache-Control', 'private, max-age=300');
+		res.send(buf);
 	}
 
 	@AdminAccess('attendance.correct')

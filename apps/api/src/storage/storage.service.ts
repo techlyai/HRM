@@ -44,7 +44,7 @@ export class StorageService {
 	}
 
 	private localPath(key: string) {
-		if (!/^[a-f0-9-]{36}\/[a-f0-9-]{36}\.(pdf|png|jpg)$/.test(key)) throw new BadRequestException('Invalid storage key');
+		if (!/^[a-f0-9-]{36}\/[a-f0-9-]{36}\.(pdf|png|jpg)$/.test(key) && !/^[a-f0-9-]{36}\/punch\/[a-f0-9-]{36}\.jpg$/.test(key)) throw new BadRequestException('Invalid storage key');
 		return path.resolve(config().STORAGE_LOCAL_DIR, key);
 	}
 
@@ -55,6 +55,20 @@ export class StorageService {
 			await this.client().send(
 				new PutObjectCommand({ Bucket: config().S3_BUCKET, Key: key, Body: buf, ContentType: mime, ServerSideEncryption: 'AES256' }),
 			);
+		} else {
+			const p = this.localPath(key);
+			await fs.mkdir(path.dirname(p), { recursive: true });
+			await fs.writeFile(p, buf, { mode: 0o600 });
+		}
+		return key;
+	}
+
+	/** Store a punch selfie (JPEG only, checked by its leading bytes). */
+	async putPunchPhoto(tenantId: string, buf: Buffer): Promise<string> {
+		if (!ALLOWED_DOCUMENT_TYPES['image/jpeg'].magic(buf)) throw new BadRequestException('The photo must be a JPEG image');
+		const key = `${tenantId}/punch/${randomUUID()}.jpg`;
+		if (this.driver === 's3') {
+			await this.client().send(new PutObjectCommand({ Bucket: config().S3_BUCKET, Key: key, Body: buf, ContentType: 'image/jpeg', ServerSideEncryption: 'AES256' }));
 		} else {
 			const p = this.localPath(key);
 			await fs.mkdir(path.dirname(p), { recursive: true });

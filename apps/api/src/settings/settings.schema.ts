@@ -71,6 +71,8 @@ export const settingsSchema = z.object({
 	attendance: z.object({
 		// Worked minutes needed for a day to count as PRESENT (less = INCOMPLETE)
 		minWorkMinutesForPresent: z.number().int().min(0).max(720),
+		// Employees take a selfie with every IN/OUT; admins see it in the punch log
+		selfieRequired: z.boolean(),
 	}),
 	whatsapp: z.object({
 		enabled: z.boolean(),
@@ -134,7 +136,7 @@ export const DEFAULT_SETTINGS: TenantSettings = {
 		maxTravelSpeedKmh: 250,
 		blockNewDevice: false,
 	},
-	attendance: { minWorkMinutesForPresent: 240 },
+	attendance: { minWorkMinutesForPresent: 240, selfieRequired: true },
 	whatsapp: { enabled: true, minutesBeforeShift: 5, sendOutReminder: true, linkTtlMinutes: 240 },
 	email: { enabled: true },
 	face: { enabled: false, requiredForPunch: false, matchThreshold: 0.5, retentionDays: 365 },

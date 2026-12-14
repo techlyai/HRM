@@ -305,6 +305,7 @@ export class AuthController {
 				notifications: settings.modules.notifications,
 			},
 			face: { enabled: settings.face.enabled, requiredForPunch: settings.face.requiredForPunch },
+			selfieRequired: settings.attendance.selfieRequired,
 			unreadNotifications: unread,
 		};
 	}

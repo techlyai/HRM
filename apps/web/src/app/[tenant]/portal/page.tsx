@@ -4,6 +4,7 @@ import { ArrowRight, Bell, CalendarDays, CheckCircle2, ChevronRight, Clock, Layo
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { FaceCapture } from '@/components/face-capture';
+import { SelfieCapture } from '@/components/selfie-capture';
 import { usePortal } from '@/components/portal-context';
 import { Button, cx, Loading, useApiData } from '@/components/ui';
 import { api, errorText } from '@/lib/api';
@@ -138,7 +139,7 @@ function LocationGate({ status, onEnable }: { status: LocStatus; onEnable: () =>
 const optional = <T,>(p: Promise<T>) => p.catch(() => null);
 const QUICK_TONE = ['bg-in-soft text-in', 'bg-info-soft text-info', 'bg-warn-soft text-warn', 'bg-accent-soft text-accent'];
 
-type Flow = { type: 'IN' | 'OUT'; stage: 'locating' | 'face' | 'sending' | 'result'; result?: PunchResult; error?: string; pos?: GeolocationPosition };
+type Flow = { type: 'IN' | 'OUT'; stage: 'locating' | 'face' | 'photo' | 'sending' | 'result'; result?: PunchResult; error?: string; pos?: GeolocationPosition; faceTicket?: string };
 
 export default function PortalHome() {
 	const { me, base } = usePortal();
@@ -161,11 +162,11 @@ export default function PortalHome() {
 	const hour = Number(new Intl.DateTimeFormat('en-GB', { hour: 'numeric', hour12: false, timeZone: tz }).format(now));
 	const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
 
-	async function send(type: 'IN' | 'OUT', pos: GeolocationPosition, faceTicket?: string) {
+	async function send(type: 'IN' | 'OUT', pos: GeolocationPosition, faceTicket?: string, photo?: string) {
 		setFlow({ type, stage: 'sending' });
 		try {
 			const result = await api<PunchResult>('/portal/attendance/punch', {
-				body: { type, latitude: pos.coords.latitude, longitude: pos.coords.longitude, accuracy: pos.coords.accuracy, positionTimestamp: pos.timestamp, deviceId: deviceId(), nonce: uuid(), faceTicket: faceTicket ?? null },
+				body: { type, latitude: pos.coords.latitude, longitude: pos.coords.longitude, accuracy: pos.coords.accuracy, positionTimestamp: pos.timestamp, deviceId: deviceId(), nonce: uuid(), faceTicket: faceTicket ?? null, photo: photo ?? null },
 			});
 			setFlow({ type, stage: 'result', result });
 			today.reload();
@@ -187,6 +188,7 @@ export default function PortalHome() {
 			if (!e.faceEnrolled) return setFlow({ type, stage: 'result', error: 'Face verification is required by your company. Enrol your face under My profile first, or raise a missed punch request.' });
 			return setFlow({ type, stage: 'face', pos });
 		}
+		if (me.selfieRequired) return setFlow({ type, stage: 'photo', pos });
 		await send(type, pos);
 	}
 
@@ -422,7 +424,8 @@ export default function PortalHome() {
 					<div className="rise w-full max-w-lg rounded-t-[28px] bg-surface p-6 pb-10 sm:rounded-[28px]">
 						{flow.stage === 'locating' && <Waiting title={`Marking ${flow.type}`} text="Getting your precise location…" />}
 						{flow.stage === 'sending' && <Waiting title={`Marking ${flow.type}`} text="Verifying…" />}
-						{flow.stage === 'face' && flow.pos && <FaceCapture mode="verify" onCancel={() => setFlow(null)} onDone={(ticket) => send(flow.type, flow.pos!, ticket)} />}
+						{flow.stage === 'face' && flow.pos && <FaceCapture mode="verify" onCancel={() => setFlow(null)} onDone={(ticket) => (me.selfieRequired ? setFlow({ type: flow.type, stage: 'photo', pos: flow.pos, faceTicket: ticket }) : send(flow.type, flow.pos!, ticket))} />}
+						{flow.stage === 'photo' && flow.pos && <SelfieCapture title={`Marking ${flow.type}`} onCancel={() => setFlow(null)} onDone={(photo) => send(flow.type, flow.pos!, flow.faceTicket, photo)} />}
 						{flow.stage === 'result' && (
 							<div className="text-center">
 								{flow.result?.accepted ? (

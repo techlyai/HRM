@@ -10,6 +10,7 @@ import { FaceService } from '../face/face.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { ReportsService } from '../reports/reports.service';
 import { RequestsService } from '../requests/requests.service';
+import { StorageService } from '../storage/storage.service';
 import { resolveSettings, TenantSettings } from '../settings/settings.schema';
 
 const punchSchema = z.object({
@@ -21,6 +22,8 @@ const punchSchema = z.object({
 	deviceId: z.string().max(100).nullish(),
 	nonce: z.string().uuid(),
 	faceTicket: z.string().max(100).nullish(),
+	// JPEG data URL from the front camera (about 30-150 KB)
+	photo: z.string().max(800_000).nullish(),
 });
 
 type ModuleName = keyof TenantSettings['modules'];
@@ -35,6 +38,7 @@ export class PortalController {
 		private readonly reports: ReportsService,
 		private readonly requests: RequestsService,
 		private readonly face: FaceService,
+		private readonly storage: StorageService,
 	) {}
 
 	private async requireModule(s: EmployeeSession, m: ModuleName) {
@@ -55,8 +59,17 @@ export class PortalController {
 	@Post('attendance/punch')
 	async punch(@Emp() s: EmployeeSession, @ReqCtx() ctx: RequestContext, @Body() body: unknown) {
 		const input = parse(punchSchema, body);
+		const tenant = await this.prisma.tenant.findUniqueOrThrow({ where: { id: s.tenantId } });
+		let photoKey: string | null = null;
+		if (input.photo) {
+			const m = /^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/.exec(input.photo);
+			if (!m) throw new BadRequestException('The photo could not be read. Please take it again.');
+			photoKey = await this.storage.putPunchPhoto(s.tenantId, Buffer.from(m[1], 'base64'));
+		} else if (resolveSettings(tenant.settings).attendance.selfieRequired) {
+			throw new BadRequestException('Take a photo to mark attendance.');
+		}
 		const faceVerified = this.face.consumeTicket(s.employee.id, input.faceTicket);
-		return this.attendance.punch(s.employee, input, ctx, { faceVerified });
+		return this.attendance.punch(s.employee, { ...input, photoKey }, ctx, { faceVerified });
 	}
 
 	@EmployeeAccess()
