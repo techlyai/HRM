@@ -8,7 +8,7 @@ import { SelfieCapture } from '@/components/selfie-capture';
 import { CountUp } from '@/components/motion';
 import { usePortal } from '@/components/portal-context';
 import { Button, cx, Loading, useApiData } from '@/components/ui';
-import { api, errorText } from '@/lib/api';
+import { api, errorText, ApiError } from '@/lib/api';
 import { fmtDate, fmtDateTime, fmtTime, hm, clock12 } from '@/lib/format';
 import { requestTypes } from './_components/nav';
 
@@ -53,10 +53,40 @@ function deviceId() {
 	if (!id) localStorage.setItem('hrm-device', (id = uuid()));
 	return id;
 }
+/**
+ * Best GPS reading within a few seconds. Phones often report a rough first fix (Wi-Fi/cell)
+ * and sharpen it as satellites lock, so watch briefly and keep the most precise reading:
+ * stop early once it is under 30 m, give up after 8 s with the best one seen.
+ */
 function locate(): Promise<GeolocationPosition> {
 	return new Promise((resolve, reject) => {
 		if (!navigator.geolocation) return reject(new Error('Location is not available on this device.'));
-		navigator.geolocation.getCurrentPosition(resolve, (e) => reject(new Error(e.code === e.PERMISSION_DENIED ? 'Location permission is off. Allow location access for this site in your browser settings, then try again.' : e.code === e.TIMEOUT ? 'Could not get a GPS fix in time. Move near a window or outdoors and try again.' : 'Your location is unavailable. Turn on GPS and try again.')), { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
+		let best: GeolocationPosition | null = null;
+		let done = false;
+		const finish = (p: GeolocationPosition | null, err?: Error) => {
+			if (done) return;
+			done = true;
+			navigator.geolocation.clearWatch(id);
+			clearTimeout(timer);
+			if (p) resolve(p);
+			else reject(err ?? new Error('Could not get a GPS fix in time. Move near a window or outdoors and try again.'));
+		};
+		const id = navigator.geolocation.watchPosition(
+			(p) => {
+				if (!best || p.coords.accuracy < best.coords.accuracy) best = p;
+				if (p.coords.accuracy <= 30) finish(p);
+			},
+			(e) => {
+				if (best) return finish(best);
+				finish(null, new Error(e.code === e.PERMISSION_DENIED ? 'Location permission is off. Allow location access for this site in your browser settings, then try again.' : e.code === e.TIMEOUT ? 'Could not get a GPS fix in time. Move near a window or outdoors and try again.' : 'Your location is unavailable. Turn on GPS and try again.'));
+			},
+			{ enableHighAccuracy: true, timeout: 20000, maximumAge: 0 },
+		);
+		// After 8 s use the best reading so far; if none has come yet, wait up to 20 s in total.
+		let timer = setTimeout(function check() {
+			if (best) finish(best);
+			else timer = setTimeout(() => finish(best), 12000);
+		}, 8000);
 	});
 }
 
@@ -143,7 +173,7 @@ const QUICK_TONE = ['bg-in-soft text-in', 'bg-info-soft text-info', 'bg-warn-sof
 type Flow = { type: 'IN' | 'OUT'; stage: 'locating' | 'face' | 'photo' | 'sending' | 'result'; result?: PunchResult; error?: string; pos?: GeolocationPosition; faceTicket?: string };
 
 export default function PortalHome() {
-	const { me, base } = usePortal();
+	const { me, base, reload } = usePortal();
 	const mods = me.modules;
 	const today = useApiData(() => api<Today>('/portal/attendance/today'), []);
 	const loc = useLocationStatus();
@@ -173,6 +203,12 @@ export default function PortalHome() {
 			today.reload();
 			monthly.reload();
 		} catch (x) {
+			if (x instanceof ApiError && x.status === 401) {
+				// Signed-in session ended: go back to sign-in instead of showing it as a failed punch.
+				sessionStorage.setItem('hrm-session-expired', '1');
+				setFlow(null);
+				return reload();
+			}
 			setFlow({ type, stage: 'result', error: errorText(x) });
 		}
 	}

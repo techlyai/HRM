@@ -87,10 +87,17 @@ export function verifyLocation(
 	}
 
 	const distance = Math.round(distanceMeters(input.latitude, input.longitude, fence.latitude, fence.longitude) * 10) / 10;
+	const limit = fence.radiusMeters + policy.toleranceMeters;
 	let score = 100;
 
-	// 1. Accuracy
-	if (input.accuracy > fence.maxAccuracyMeters) {
+	// 1. Accuracy. A coarse fix is still conclusive when its whole uncertainty circle lies
+	// inside the fence (e.g. 1 m from the pin at ±111 m with a 340 m radius): accept it with a
+	// lower score. Only reject when the reading is too coarse to tell inside from outside.
+	const circleInside = distance + input.accuracy <= limit;
+	if (input.accuracy > fence.maxAccuracyMeters && circleInside) {
+		flags.push('LOW_ACCURACY_INSIDE');
+		score -= 20;
+	} else if (input.accuracy > fence.maxAccuracyMeters) {
 		flags.push('LOW_ACCURACY');
 		return reject(
 			`Your location is not precise enough (±${Math.round(input.accuracy)} m). Move to an open area or turn on precise location and try again.`,
@@ -101,13 +108,12 @@ export function verifyLocation(
 		// Real receivers rarely report exactly 0 or a tiny round number; mock-location apps often do.
 		flags.push('SUSPICIOUS_ACCURACY');
 		score -= 25;
-	} else if (input.accuracy > fence.maxAccuracyMeters * 0.6) {
+	} else if (input.accuracy > fence.maxAccuracyMeters * 0.6 && input.accuracy <= fence.maxAccuracyMeters) {
 		flags.push('WEAK_ACCURACY');
 		score -= 10;
 	}
 
 	// 2. Geofence
-	const limit = fence.radiusMeters + policy.toleranceMeters;
 	if (distance > limit) {
 		flags.push('OUTSIDE_GEOFENCE');
 		return reject(OUTSIDE_GEOFENCE_MESSAGE, distance);

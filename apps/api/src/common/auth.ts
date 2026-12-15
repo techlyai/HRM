@@ -93,7 +93,8 @@ export class SessionService {
 	}
 
 	issueEmployee(res: Response, emp: Employee, via: 'link' | 'password') {
-		const ttl = via === 'link' ? 45 * 60 : 8 * 3600;
+		// Password sessions last a working week so a morning sign-in still works for the evening check-out.
+		const ttl = via === 'link' ? 45 * 60 : 7 * 24 * 3600;
 		const claims: EmployeeClaims = { k: 'e', sub: emp.id, tid: emp.tenantId, tv: emp.portalTokenVersion, via };
 		const token = this.jwt.sign(claims, { expiresIn: ttl });
 		res.cookie(EMPLOYEE_COOKIE, token, this.cookieOpts(ttl * 1000));

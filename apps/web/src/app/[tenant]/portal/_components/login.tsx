@@ -34,6 +34,10 @@ export function Login({ tenant, onDone }: { tenant: string; onDone: () => void }
 			}
 		})();
 		setCode(localStorage.getItem(`hrm-code-${tenant}`) ?? '');
+		if (sessionStorage.getItem('hrm-session-expired')) {
+			sessionStorage.removeItem('hrm-session-expired');
+			setErr('Your sign-in has expired. Please sign in again, then mark your attendance.');
+		}
 		return () => {
 			stop = true;
 		};

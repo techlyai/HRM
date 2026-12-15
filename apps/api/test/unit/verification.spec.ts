@@ -72,6 +72,21 @@ describe('Invalid location input', () => {
 });
 
 describe('Layered fraud signals', () => {
+	it('accepts a coarse fix whose whole uncertainty circle is inside the fence', () => {
+		const wide = { ...fence, radiusMeters: 340 };
+		const v = verifyLocation({ ...base, ...north(1), accuracy: 111 }, wide, policy, null, now);
+		expect(v.accepted).toBe(true);
+		expect(v.flags).toContain('LOW_ACCURACY_INSIDE');
+		expect(v.confidence).toBeLessThan(100);
+	});
+
+	it('still rejects a coarse fix that could be outside the fence', () => {
+		const wide = { ...fence, radiusMeters: 340 };
+		const v = verifyLocation({ ...base, ...north(250), accuracy: 111 }, wide, policy, null, now);
+		expect(v.accepted).toBe(false);
+		expect(v.flags).toContain('LOW_ACCURACY');
+	});
+
 	it('penalises suspicious perfect accuracy', () => {
 		const v = verifyLocation({ ...base, ...north(10), accuracy: 0 }, fence, policy, null, now);
 		expect(v.flags).toContain('SUSPICIOUS_ACCURACY');
