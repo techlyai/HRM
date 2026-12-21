@@ -1,4 +1,4 @@
-import { Bell, CalendarClock, CalendarDays, CalendarRange, FileClock, History, Home, LucideIcon, PlaneTakeoff, Timer, UserRound } from 'lucide-react';
+import { Bell, CalendarClock, CalendarDays, CalendarOff, CalendarRange, FileClock, History, Home, LucideIcon, PlaneTakeoff, Timer, UserRound } from 'lucide-react';
 import type { PortalMe } from '@/components/portal-context';
 
 export interface NavItem {
@@ -33,6 +33,7 @@ export function portalNav(me: PortalMe, base: string): NavGroup[] {
 				{ href: `${base}/requests/leave`, label: 'Leave', icon: PlaneTakeoff, desc: 'Apply and track leave', on: m.leave.enabled },
 				{ href: `${base}/requests/permission`, label: 'Permission', icon: Timer, desc: 'A few hours away', on: m.permission.enabled },
 				{ href: `${base}/requests/missed-punch`, label: 'Missed punch', icon: FileClock, desc: 'Forgot to mark IN or OUT', on: m.missedPunch.enabled },
+				{ href: `${base}/requests/week-off`, label: 'Week off', icon: CalendarOff, desc: 'Ask for your day off this week', on: !!m.weekOff?.enabled },
 			],
 		},
 		{

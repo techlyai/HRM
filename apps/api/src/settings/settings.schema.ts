@@ -49,6 +49,13 @@ export const settingsSchema = z.object({
 			maxPerMonth: z.number().int().min(0).max(31),
 			maxBackdateDays: z.number().int().min(0).max(31),
 		}),
+		// An employee asks for one extra day off in a week; once approved the day counts as a weekly off.
+		weekOff: z.object({
+			...requestModuleBase,
+			maxPerWeek: z.number().int().min(1).max(7),
+			minNoticeDays: z.number().int().min(0).max(30),
+			maxBackdateDays: z.number().int().min(0).max(31),
+		}),
 		attendanceHistory: z.object({ enabled: z.boolean() }),
 		monthlyAttendance: z.object({ enabled: z.boolean() }),
 		shiftDetails: z.object({ enabled: z.boolean() }),
@@ -122,6 +129,15 @@ export const DEFAULT_SETTINGS: TenantSettings = {
 			maxPerMonth: 3,
 			maxBackdateDays: 7,
 		},
+		weekOff: {
+			enabled: true,
+			approvalSteps: ['ADMIN'],
+			fields: reasonField(false),
+			customFields: [],
+			maxPerWeek: 1,
+			minNoticeDays: 0,
+			maxBackdateDays: 7,
+		},
 		attendanceHistory: { enabled: true },
 		monthlyAttendance: { enabled: true },
 		shiftDetails: { enabled: true },
@@ -163,6 +179,6 @@ export function resolveSettings(stored: unknown): TenantSettings {
 	return parsed.success ? parsed.data : DEFAULT_SETTINGS;
 }
 
-export type RequestModuleKey = 'leave' | 'permission' | 'missedPunch';
-export const moduleKeyFor = (type: 'LEAVE' | 'PERMISSION' | 'MISSED_PUNCH'): RequestModuleKey =>
-	type === 'LEAVE' ? 'leave' : type === 'PERMISSION' ? 'permission' : 'missedPunch';
+export type RequestModuleKey = 'leave' | 'permission' | 'missedPunch' | 'weekOff';
+export const moduleKeyFor = (type: 'LEAVE' | 'PERMISSION' | 'MISSED_PUNCH' | 'WEEK_OFF'): RequestModuleKey =>
+	type === 'LEAVE' ? 'leave' : type === 'PERMISSION' ? 'permission' : type === 'MISSED_PUNCH' ? 'missedPunch' : 'weekOff';

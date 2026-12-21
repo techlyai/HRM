@@ -39,6 +39,7 @@ export interface PortalMe {
 		leave: ReqModule & { allowHalfDay: boolean; maxDaysPerRequest: number };
 		permission: ReqModule & { maxMinutesPerRequest: number };
 		missedPunch: ReqModule & { maxBackdateDays: number };
+		weekOff: ReqModule & { maxPerWeek: number; minNoticeDays: number; maxBackdateDays: number };
 		attendanceHistory: { enabled: boolean };
 		monthlyAttendance: { enabled: boolean };
 		shiftDetails: { enabled: boolean };

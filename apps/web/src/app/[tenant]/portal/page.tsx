@@ -338,7 +338,7 @@ export default function PortalHome() {
 					{quick.length > 0 && (
 						<section>
 							<SectionTitle title="Quick actions" />
-							<div className="grid grid-cols-3 gap-3">
+							<div className={cx('grid gap-3', quick.length === 4 ? 'grid-cols-2' : 'grid-cols-3')}>
 								{quick.map((q, i) => (
 									<Link key={q.href} href={`${q.href}?new=1`} className="card lift flex flex-col items-center gap-2.5 px-2 py-4 text-center active:scale-[0.98] sm:flex-row sm:px-4 sm:text-left">
 										<span className={cx('grid size-11 shrink-0 place-items-center rounded-xl', QUICK_TONE[i % QUICK_TONE.length])}><q.icon className="size-5" strokeWidth={1.9} /></span>

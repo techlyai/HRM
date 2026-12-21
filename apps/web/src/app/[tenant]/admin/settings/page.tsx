@@ -27,6 +27,7 @@ interface Settings {
 		leave: ReqModule & { maxDaysPerRequest: number; minNoticeDays: number; maxBackdateDays: number; allowHalfDay: boolean };
 		permission: ReqModule & { maxMinutesPerRequest: number; maxPerMonth: number; maxBackdateDays: number };
 		missedPunch: ReqModule & { maxPerMonth: number; maxBackdateDays: number };
+		weekOff: ReqModule & { maxPerWeek: number; minNoticeDays: number; maxBackdateDays: number };
 		attendanceHistory: { enabled: boolean };
 		monthlyAttendance: { enabled: boolean };
 		shiftDetails: { enabled: boolean };
@@ -119,6 +120,11 @@ export default function SettingsPage() {
 					<RequestModuleCard title="Missed punch requests" m={s.modules.missedPunch} onChange={(v) => patchModule('missedPunch', v)}>
 						<Num label="Max per month" value={s.modules.missedPunch.maxPerMonth} min={0} onChange={(n) => patchModule('missedPunch', { maxPerMonth: n })} />
 						<Num label="Allow backdating (days)" value={s.modules.missedPunch.maxBackdateDays} min={0} onChange={(n) => patchModule('missedPunch', { maxBackdateDays: n })} />
+					</RequestModuleCard>
+					<RequestModuleCard title="Week off requests" m={s.modules.weekOff} onChange={(v) => patchModule('weekOff', v)}>
+						<Num label="Max per week" hint="Monday to Sunday, on top of the shift's fixed weekly off." value={s.modules.weekOff.maxPerWeek} min={1} max={7} onChange={(n) => patchModule('weekOff', { maxPerWeek: n })} />
+						<Num label="Minimum notice (days)" value={s.modules.weekOff.minNoticeDays} min={0} onChange={(n) => patchModule('weekOff', { minNoticeDays: n })} />
+						<Num label="Allow backdating (days)" value={s.modules.weekOff.maxBackdateDays} min={0} onChange={(n) => patchModule('weekOff', { maxBackdateDays: n })} />
 					</RequestModuleCard>
 					<Card>
 						<CardHeader title="Information modules" subtitle="Shown under VIEW in the employee portal." />

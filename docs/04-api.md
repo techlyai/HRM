@@ -29,7 +29,7 @@ Base path `/api`. JSON in and out. Mutating requests must send `X-HRM-Client: 1`
 | POST | `/admin/attendance/corrections` · `/admin/attendance/events/:id/void` [attendance.correct] | append-only |
 | GET | `/admin/requests?type=&status=&mine=1` [requests.view] | |
 | POST | `/admin/requests/:id/decision` [requests.*.approve] | `{action: APPROVE|REJECT, note?}` |
-| GET | `/admin/reports/:type?format=json|csv|xlsx|pdf` [reports.view; export needs reports.export] | types: daily, weekly, monthly, employee, department, location, late, hours, leave, permission, missed-punch |
+| GET | `/admin/reports/:type?format=json|csv|xlsx|pdf` [reports.view; export needs reports.export] | types: daily, weekly, monthly, employee, department, location, late, hours, leave, permission, missed-punch. Employee-section exports (PDF with header, filters, summary and page numbers): `employee-details` (`status`), `attendance` and `attendance-detailed` (`date`, `month` or `from`+`to`; checked-in rows carry branch, time and GPS, not-checked-in rows carry the reason). All accept `officeLocationId` and `departmentId` |
 | GET | `/admin/org/reference` | departments, designations, locations, shifts, leave types |
 | POST/PATCH/DELETE | `/admin/org/{departments,designations,shifts,holidays,leave-types}` [org.manage] | |
 | POST/PATCH | `/admin/org/locations` [Super Admin] | geofences |
@@ -47,7 +47,7 @@ Base path `/api`. JSON in and out. Mutating requests must send `X-HRM-Client: 1`
 | GET | `/portal/attendance/today` | `canPunchIn`, `canPunchOut`, times |
 | POST | `/portal/attendance/punch` | `{type, latitude, longitude, accuracy, positionTimestamp, deviceId, nonce(uuid), faceTicket?}` → `{accepted, reason, confidence, flags, distanceMeters, ...}` |
 | GET | `/portal/attendance/history` · `/portal/attendance/monthly?month=` · `/portal/holidays?year=` | module-gated |
-| GET/POST | `/portal/requests/{leave|permission|missed-punch}` · POST `/portal/requests/:id/cancel` · GET `/portal/leave/balances` | |
+| GET/POST | `/portal/requests/{leave|permission|missed-punch|week-off}` · POST `/portal/requests/:id/cancel` · GET `/portal/leave/balances` | |
 | POST | `/portal/face/challenge` · `/portal/face/enroll` · `/portal/face/verify` · `/portal/face/withdraw` | descriptors only |
 | GET/POST | `/portal/notifications`, `/portal/notifications/read` | |
 | POST | `/portal/password` · `/portal/logout` | |

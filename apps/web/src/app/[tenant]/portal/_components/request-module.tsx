@@ -9,7 +9,7 @@ import { api, errorText } from '@/lib/api';
 import { fmtDate, fmtDateTime, todayIso } from '@/lib/format';
 import { useDynamicFields } from './dynamic-fields';
 
-export type Kind = 'leave' | 'permission' | 'missed-punch';
+export type Kind = 'leave' | 'permission' | 'missed-punch' | 'week-off';
 interface Req {
 	id: string;
 	status: string;
@@ -40,17 +40,19 @@ function summary(kind: Kind, r: Req) {
 	const d = r.fromDate.slice(0, 10);
 	if (kind === 'permission') return `${fmtDate(d)} · ${r.fromTime}–${r.toTime}`;
 	if (kind === 'missed-punch') return `${fmtDate(d)} · ${r.punchType} at ${r.fromTime}`;
+	if (kind === 'week-off') return `${fmtDate(d, { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric' })} · Week off`;
 	const t = r.toDate.slice(0, 10);
 	return `${r.leaveType?.code ?? ''} · ${fmtDate(d)}${t !== d ? ` – ${fmtDate(t)}` : ''} · ${r.days} day${r.days === 1 ? '' : 's'}`;
 }
 
-const NEW_LABEL: Record<Kind, string> = { leave: 'Apply for leave', permission: 'Request permission', 'missed-punch': 'Report a missed punch' };
+const addDays = (iso: string, n: number) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+const NEW_LABEL: Record<Kind, string> = { leave: 'Apply for leave', permission: 'Request permission', 'missed-punch': 'Report a missed punch', 'week-off': 'Request a week off' };
 const STATUS_EDGE: Record<string, string> = { PENDING: 'border-l-warn', APPROVED: 'border-l-in', REJECTED: 'border-l-out', CANCELLED: 'border-l-line-strong' };
 
 export function RequestModule({ kind }: { kind: Kind }) {
 	const { me } = usePortal();
 	const toast = useToast();
-	const cfg = kind === 'leave' ? me.modules.leave : kind === 'permission' ? me.modules.permission : me.modules.missedPunch;
+	const cfg = kind === 'leave' ? me.modules.leave : kind === 'permission' ? me.modules.permission : kind === 'week-off' ? me.modules.weekOff : me.modules.missedPunch;
 	const list = useApiData(() => api<Req[]>(`/portal/requests/${kind}`), [kind]);
 	const balances = useApiData(() => (kind === 'leave' ? api<Balance[]>('/portal/leave/balances') : Promise.resolve(null)), [kind]);
 	const wantsNew = useSearchParams().get('new') === '1';
@@ -72,7 +74,9 @@ export function RequestModule({ kind }: { kind: Kind }) {
 				? { leaveTypeId: f.leaveTypeId, fromDate: f.fromDate, toDate: f.halfDay ? f.fromDate : f.toDate, halfDay: f.halfDay }
 				: kind === 'permission'
 					? { date: f.date, fromTime: f.fromTime, toTime: f.toTime }
-					: { date: f.date, punchType: f.punchType, time: f.time };
+					: kind === 'week-off'
+						? { date: f.date }
+						: { date: f.date, punchType: f.punchType, time: f.time };
 		try {
 			await api(`/portal/requests/${kind}`, { body: { ...body, ...dyn.payload() } });
 			toast('ok', 'Request submitted for approval');
@@ -179,6 +183,16 @@ export function RequestModule({ kind }: { kind: Kind }) {
 								<Field label="Actual time *"><input className="input" type="time" required value={f.time} onChange={(e) => setF({ ...f, time: e.target.value })} /></Field>
 							</div>
 							<p className="text-[12px] text-muted">Allowed up to {me.modules.missedPunch.maxBackdateDays} days back. Once approved, it is added to your attendance.</p>
+						</>
+					)}
+					{kind === 'week-off' && (
+						<>
+							<Field label="Week off date *">
+								<input className="input" type="date" required min={addDays(todayIso(), -me.modules.weekOff.maxBackdateDays)} max={addDays(todayIso(), 60)} value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} />
+							</Field>
+							<p className="text-[12px] text-muted">
+								{me.modules.weekOff.maxPerWeek === 1 ? 'One week off' : `Up to ${me.modules.weekOff.maxPerWeek} week offs`} in a week (Monday to Sunday). Once approved, the day shows as Week off in your attendance instead of Absent.
+							</p>
 						</>
 					)}
 					{dyn.fields}

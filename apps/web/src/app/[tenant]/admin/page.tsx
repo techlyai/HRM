@@ -189,7 +189,7 @@ export default function DashboardPage() {
 						<Stat label="Checked in" value={data.totals.checkedIn} icon={LogIn} tone="text-in" />
 						<Stat label="Checked out" value={data.totals.checkedOut} icon={LogOut} />
 						<Stat label="Pending leave" value={data.totals.pendingLeave} icon={ClipboardCheck} href={`${base}/requests?type=LEAVE`} sub={data.totals.onLeave ? `${data.totals.onLeave} on leave today` : undefined} />
-						<Stat label="Permission · Missed punch" value={`${data.totals.pendingPermission} · ${data.totals.pendingMissedPunch}`} icon={ClipboardCheck} href={`${base}/requests`} />
+						<Stat label="Permission · Missed punch · Week off" value={`${data.totals.pendingPermission} · ${data.totals.pendingMissedPunch} · ${data.totals.pendingWeekOff ?? 0}`} icon={ClipboardCheck} href={`${base}/requests`} />
 					</div>
 
 					{data.totals.failedMessages24h > 0 && (

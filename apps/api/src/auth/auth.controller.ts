@@ -297,6 +297,7 @@ export class AuthController {
 				leave: { enabled: settings.modules.leave.enabled, fields: settings.modules.leave.fields, customFields: settings.modules.leave.customFields, allowHalfDay: settings.modules.leave.allowHalfDay, maxDaysPerRequest: settings.modules.leave.maxDaysPerRequest },
 				permission: { enabled: settings.modules.permission.enabled, fields: settings.modules.permission.fields, customFields: settings.modules.permission.customFields, maxMinutesPerRequest: settings.modules.permission.maxMinutesPerRequest },
 				missedPunch: { enabled: settings.modules.missedPunch.enabled, fields: settings.modules.missedPunch.fields, customFields: settings.modules.missedPunch.customFields, maxBackdateDays: settings.modules.missedPunch.maxBackdateDays },
+				weekOff: { enabled: settings.modules.weekOff.enabled, fields: settings.modules.weekOff.fields, customFields: settings.modules.weekOff.customFields, maxPerWeek: settings.modules.weekOff.maxPerWeek, minNoticeDays: settings.modules.weekOff.minNoticeDays, maxBackdateDays: settings.modules.weekOff.maxBackdateDays },
 				attendanceHistory: settings.modules.attendanceHistory,
 				monthlyAttendance: settings.modules.monthlyAttendance,
 				shiftDetails: settings.modules.shiftDetails,

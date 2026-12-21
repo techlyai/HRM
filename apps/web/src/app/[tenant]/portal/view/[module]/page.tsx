@@ -10,6 +10,7 @@ const MOVED: Record<string, string> = {
 	leave: 'requests/leave',
 	permission: 'requests/permission',
 	'missed-punch': 'requests/missed-punch',
+	'week-off': 'requests/week-off',
 	history: 'attendance/log',
 	monthly: 'attendance',
 	shift: 'attendance/shift',

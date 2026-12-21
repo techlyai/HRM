@@ -55,6 +55,7 @@ enum RequestType {
   LEAVE
   PERMISSION
   MISSED_PUNCH
+  WEEK_OFF
 }
 
 enum RequestStatus {

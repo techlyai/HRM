@@ -27,7 +27,7 @@ const punchSchema = z.object({
 });
 
 type ModuleName = keyof TenantSettings['modules'];
-const REQUEST_TYPES: Record<string, RequestType> = { leave: 'LEAVE', permission: 'PERMISSION', 'missed-punch': 'MISSED_PUNCH' };
+const REQUEST_TYPES: Record<string, RequestType> = { leave: 'LEAVE', permission: 'PERMISSION', 'missed-punch': 'MISSED_PUNCH', 'week-off': 'WEEK_OFF' };
 
 /** Employee self-service API. Module visibility is enforced here, not just hidden in the UI. */
 @Controller('portal')

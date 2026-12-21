@@ -76,13 +76,14 @@ export class ReminderScheduler {
 			const yesterday = DateTime.fromISO(today).minus({ days: 1 }).toISODate()!;
 			const holidays = await this.calendar.holidays(tenant.id, yesterday, today);
 			const leave = await this.calendar.leaveDates(tenant.id, yesterday, today);
+			const weekOff = await this.calendar.weekOffDates(tenant.id, yesterday, today);
 			const employees = await this.prisma.employee.findMany({
 				where: { tenantId: tenant.id, status: { not: 'INACTIVE' }, shiftId: { not: null } },
 				include: { shift: true },
 			});
 			for (const emp of employees) {
 				for (const iso of [yesterday, today]) {
-					if (CalendarService.classify(iso, emp, holidays, leave.get(emp.id)) !== 'WORKDAY') continue;
+					if (CalendarService.classify(iso, emp, holidays, leave.get(emp.id), weekOff.get(emp.id)) !== 'WORKDAY') continue;
 					for (const w of reminderWindows(
 						iso,
 						emp.shift!,

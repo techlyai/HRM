@@ -19,7 +19,7 @@ export class ReportsController {
 		if (format !== 'json' && !a.permissions.has('reports.export')) throw new ForbiddenException('Missing permission: reports.export');
 		const report = await this.reports.build(a.tenantId, type as ReportType, q);
 		if (format === 'json') return res.json(report);
-		const base = `${type}-report-${q.date ?? q.month ?? q.from ?? 'today'}`.replace(/[^\w-]/g, '');
+		const base = (report.fileName ?? `${type}-report-${q.date ?? q.month ?? q.from ?? 'today'}`).replace(/[^\w-]/g, '');
 		await this.audit.admin(a, ctx, { action: 'report.export', entity: 'Report', entityId: type, after: { format, ...q } });
 		if (format === 'csv') {
 			res.setHeader('Content-Type', 'text/csv; charset=utf-8');

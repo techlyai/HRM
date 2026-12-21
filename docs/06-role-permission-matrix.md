@@ -15,6 +15,7 @@ Super Admin (MD) implicitly has every permission. Admins have only what is grant
 | Approve leave | `requests.leave.approve` | ✓ | ✓ | |
 | Approve permission | `requests.permission.approve` | ✓ | ✓ | |
 | Approve missed punch | `requests.missed_punch.approve` | ✓ | ✓ | |
+| Approve week off | `requests.week_off.approve` | ✓ | ✓ | |
 | View reports | `reports.view` | ✓ | ✓ | |
 | Export reports | `reports.export` | ✓ | ✓ | |
 | Manage departments, shifts, holidays, leave types | `org.manage` | ✓ | ✓ | |

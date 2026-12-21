@@ -67,6 +67,7 @@ export class DashboardController {
 				pendingLeave: pendingOf('LEAVE'),
 				pendingPermission: pendingOf('PERMISSION'),
 				pendingMissedPunch: pendingOf('MISSED_PUNCH'),
+				pendingWeekOff: pendingOf('WEEK_OFF'),
 				failedMessages24h: failedMessages,
 			},
 			departments: group('department'),

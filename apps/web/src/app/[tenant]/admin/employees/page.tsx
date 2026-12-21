@@ -1,12 +1,13 @@
 'use client';
 
-import { Plus, Search, Users } from 'lucide-react';
+import { FileDown, Plus, Search, Users } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
 import { useAdmin } from '@/components/admin-context';
 import { Card, Empty, ErrorNote, Loading, PageHeader, StatusBadge, useApiData } from '@/components/ui';
 import { api } from '@/lib/api';
 import { fmtDate, initials, titleCase, clock12 } from '@/lib/format';
+import { ExportModal } from './export-modal';
 
 interface Row {
 	id: string;
@@ -29,6 +30,9 @@ export default function EmployeesPage() {
 	const [status, setStatus] = useState('');
 	const [dept, setDept] = useState('');
 	const [page, setPage] = useState(1);
+	const [exporting, setExporting] = useState(false);
+	// Same rule as the Reports page: downloading needs both report permissions.
+	const canExport = can('reports.view') && can('reports.export');
 	const ref = useApiData(() => api<{ departments: { id: string; name: string }[] }>('/admin/org/reference'), []);
 	const { data, error, loading } = useApiData(
 		() => api<{ total: number; page: number; pageSize: number; rows: Row[] }>(`/admin/employees?${new URLSearchParams({ search: q, status, departmentId: dept, page: String(page), pageSize: '25' })}`),
@@ -42,13 +46,21 @@ export default function EmployeesPage() {
 				title="Employees"
 				description="Everyone in your organisation, with their shift, location and status."
 				actions={
-					can('employees.create') && (
-						<Link href={`${base}/employees/new`} className="btn btn-primary">
-							<Plus className="size-4" /> Onboard employee
-						</Link>
-					)
+					<>
+						{canExport && (
+							<button className="btn btn-secondary" onClick={() => setExporting(true)}>
+								<FileDown className="size-4" /> Export
+							</button>
+						)}
+						{can('employees.create') && (
+							<Link href={`${base}/employees/new`} className="btn btn-primary">
+								<Plus className="size-4" /> Onboard employee
+							</Link>
+						)}
+					</>
 				}
 			/>
+			{exporting && <ExportModal onClose={() => setExporting(false)} initial={{ departmentId: dept, status }} />}
 			<Card>
 				<div className="flex flex-wrap items-center gap-3 border-b border-line px-5 py-3.5">
 					<div className="relative min-w-[240px] flex-1">

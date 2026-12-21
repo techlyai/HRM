@@ -17,11 +17,20 @@ export class CalendarService {
 	}
 
 	/** Approved leave dates per employee. */
-	async leaveDates(tenantId: string, from: string, to: string, employeeIds?: string[]): Promise<Map<string, Set<string>>> {
+	leaveDates(tenantId: string, from: string, to: string, employeeIds?: string[]): Promise<Map<string, Set<string>>> {
+		return this.approvedDates('LEAVE', tenantId, from, to, employeeIds);
+	}
+
+	/** Approved week off dates per employee (extra days off on top of the shift's fixed weekly off). */
+	weekOffDates(tenantId: string, from: string, to: string, employeeIds?: string[]): Promise<Map<string, Set<string>>> {
+		return this.approvedDates('WEEK_OFF', tenantId, from, to, employeeIds);
+	}
+
+	private async approvedDates(type: 'LEAVE' | 'WEEK_OFF', tenantId: string, from: string, to: string, employeeIds?: string[]): Promise<Map<string, Set<string>>> {
 		const rows = await this.prisma.employeeRequest.findMany({
 			where: {
 				tenantId,
-				type: 'LEAVE',
+				type,
 				status: 'APPROVED',
 				fromDate: { lte: dateOnly(to) },
 				toDate: { gte: dateOnly(from) },
@@ -43,8 +52,11 @@ export class CalendarService {
 		emp: { joiningDate: Date; shift?: { workDays: number[] } | null },
 		holidays: Map<string, string>,
 		leave: Set<string> | undefined,
+		weekOff?: Set<string>,
 	): ExpectedKind {
 		if (iso < isoOf(emp.joiningDate)) return 'NOT_EMPLOYED';
+		// An approved week off is a non-working day, so it is not charged as leave even inside a leave period.
+		if (weekOff?.has(iso)) return 'WEEKLY_OFF';
 		if (leave?.has(iso)) return 'ON_LEAVE';
 		if (holidays.has(iso)) return 'HOLIDAY';
 		const workDays = emp.shift?.workDays ?? [1, 2, 3, 4, 5, 6];

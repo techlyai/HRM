@@ -7,20 +7,23 @@ import { CalendarService } from '../attendance/calendar.service';
 import { AuditService } from '../common/audit.service';
 import type { AdminSession, RequestContext } from '../common/auth';
 import { approvePermissionFor } from '../common/permissions';
-import { dateOnly, hhmmToMinutes, isoOf, localDate, localDateTime } from '../common/time';
+import { dateOnly, hhmmToMinutes, isoOf, isoWeekday, localDate, localDateTime } from '../common/time';
 import { parse, zDate, zTime } from '../common/validation';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { ApprovalStep, moduleKeyFor, resolveSettings, TenantSettings } from '../settings/settings.schema';
 
-const TYPE_LABEL: Record<RequestType, string> = { LEAVE: 'leave', PERMISSION: 'permission', MISSED_PUNCH: 'missed punch' };
+const TYPE_LABEL: Record<RequestType, string> = { LEAVE: 'leave', PERMISSION: 'permission', MISSED_PUNCH: 'missed punch', WEEK_OFF: 'week off' };
 
 const common = { reason: z.string().trim().max(1000).optional().nullable(), extraFields: z.record(z.string(), z.unknown()).optional() };
 const leaveSchema = z.object({ leaveTypeId: z.string().uuid(), fromDate: zDate, toDate: zDate, halfDay: z.boolean().optional(), ...common });
 const permissionSchema = z.object({ date: zDate, fromTime: zTime, toTime: zTime, ...common });
 const missedPunchSchema = z.object({ date: zDate, punchType: z.enum(['IN', 'OUT']), time: zTime, ...common });
+const weekOffSchema = z.object({ date: zDate, ...common });
+/** Week off requests can be raised at most this many days ahead. */
+const WEEK_OFF_MAX_AHEAD_DAYS = 60;
 
-type ModuleCfg = TenantSettings['modules']['leave'] | TenantSettings['modules']['permission'] | TenantSettings['modules']['missedPunch'];
+type ModuleCfg = TenantSettings['modules']['leave'] | TenantSettings['modules']['permission'] | TenantSettings['modules']['missedPunch'] | TenantSettings['modules']['weekOff'];
 
 /** Validate admin-configured fields: the reason field and up to 10 custom fields. */
 export function validateFormFields(cfg: ModuleCfg, reason: string | null | undefined, extra: Record<string, unknown> = {}) {
@@ -75,6 +78,12 @@ export class RequestsService {
 		return { from: d.startOf('month').toISODate()!, to: d.endOf('month').toISODate()! };
 	}
 
+	/** Monday to Sunday week containing the date. */
+	private static weekRange(iso: string) {
+		const d = DateTime.fromISO(iso).startOf('week');
+		return { from: d.toISODate()!, to: d.plus({ days: 6 }).toISODate()! };
+	}
+
 	private static addDays(iso: string, n: number) {
 		return DateTime.fromISO(iso).plus({ days: n }).toISODate()!;
 	}
@@ -85,6 +94,8 @@ export class RequestsService {
 		if (!cfg.enabled) throw new ForbiddenException(`${TYPE_LABEL[type]} requests are turned off`);
 
 		let data: Prisma.EmployeeRequestUncheckedCreateInput;
+		// Checks that must hold at the moment of insert; run inside the transaction under the employee lock.
+		let guard: ((tx: Prisma.TransactionClient) => Promise<void>) | null = null;
 		if (type === 'LEAVE') {
 			const input = parse(leaveSchema, body);
 			const leaveCfg = settings.modules.leave;
@@ -104,7 +115,18 @@ export class RequestsService {
 			}
 			const holidays = await this.calendar.holidays(tenant.id, input.fromDate, input.toDate);
 			const workDays = emp.shift?.workDays ?? [1, 2, 3, 4, 5, 6];
-			const full = CalendarService.workingDays(input.fromDate, input.toDate, workDays, holidays);
+			// Week offs inside the period: an approved one is a non-working day (not charged); a pending one must be settled first.
+			const weekOffs = await this.prisma.employeeRequest.findMany({
+				where: { employeeId: emp.id, type: 'WEEK_OFF', status: { in: ['PENDING', 'APPROVED'] }, fromDate: { gte: dateOnly(input.fromDate), lte: dateOnly(input.toDate) } },
+				select: { status: true, fromDate: true },
+			});
+			const pendingOff = weekOffs.find((w) => w.status === 'PENDING');
+			if (pendingOff) throw new ConflictException(`You have a week off request waiting for approval on ${isoOf(pendingOff.fromDate)}. Cancel it or wait for the decision before applying leave for that date`);
+			const offDays = weekOffs.filter((w) => {
+				const iso = isoOf(w.fromDate);
+				return workDays.includes(isoWeekday(iso)) && !holidays.has(iso);
+			}).length;
+			const full = CalendarService.workingDays(input.fromDate, input.toDate, workDays, holidays) - offDays;
 			const days = halfDay ? Math.min(0.5, full) : full;
 			if (days <= 0) throw new BadRequestException('The selected dates have no working days');
 			if (days > leaveCfg.maxDaysPerRequest) throw new BadRequestException(`A single request can be at most ${leaveCfg.maxDaysPerRequest} day(s)`);
@@ -157,6 +179,47 @@ export class RequestsService {
 				minutes,
 				...fields,
 			};
+		} else if (type === 'WEEK_OFF') {
+			const input = parse(weekOffSchema, body);
+			const wCfg = settings.modules.weekOff;
+			const fields = validateFormFields(wCfg, input.reason, input.extraFields);
+			const date = input.date;
+			if (date < isoOf(emp.joiningDate)) throw new BadRequestException('This date is before your joining date');
+			if (date < RequestsService.addDays(today, -wCfg.maxBackdateDays)) {
+				throw new BadRequestException(wCfg.maxBackdateDays ? `A week off can be requested at most ${wCfg.maxBackdateDays} day(s) in the past` : 'A week off cannot be requested for a past date');
+			}
+			if (date >= today && date < RequestsService.addDays(today, wCfg.minNoticeDays)) {
+				throw new BadRequestException(`A week off needs at least ${wCfg.minNoticeDays} day(s) notice`);
+			}
+			if (date > RequestsService.addDays(today, WEEK_OFF_MAX_AHEAD_DAYS)) throw new BadRequestException(`A week off can be requested at most ${WEEK_OFF_MAX_AHEAD_DAYS} days ahead`);
+			const workDays = emp.shift?.workDays ?? [1, 2, 3, 4, 5, 6];
+			if (!workDays.includes(isoWeekday(date))) throw new BadRequestException('This day is already your weekly off');
+			const holidays = await this.calendar.holidays(tenant.id, date, date);
+			if (holidays.has(date)) throw new BadRequestException(`This day is already a holiday (${holidays.get(date)})`);
+			const week = RequestsService.weekRange(date);
+			guard = async (tx) => {
+				const day = await tx.attendanceDay.findUnique({ where: { employeeId_workDate: { employeeId: emp.id, workDate: dateOnly(date) } } });
+				if (day?.firstIn) throw new ConflictException('You have already checked in on this date, so it cannot be a week off');
+				const sameWeek = await tx.employeeRequest.findMany({
+					where: { employeeId: emp.id, type: 'WEEK_OFF', status: { in: ['PENDING', 'APPROVED'] }, fromDate: { gte: dateOnly(week.from), lte: dateOnly(week.to) } },
+					select: { fromDate: true },
+				});
+				if (sameWeek.some((r) => isoOf(r.fromDate) === date)) throw new ConflictException('You already have a week off request for this date');
+				if (sameWeek.length >= wCfg.maxPerWeek) throw new BadRequestException(`You can take ${wCfg.maxPerWeek} week off day(s) in a week (Monday to Sunday)`);
+				const leave = await tx.employeeRequest.findFirst({
+					where: { employeeId: emp.id, type: 'LEAVE', status: { in: ['PENDING', 'APPROVED'] }, fromDate: { lte: dateOnly(date) }, toDate: { gte: dateOnly(date) } },
+				});
+				if (leave) throw new ConflictException('You already have leave applied for this date');
+			};
+			data = {
+				tenantId: tenant.id,
+				employeeId: emp.id,
+				type,
+				fromDate: dateOnly(date),
+				toDate: dateOnly(date),
+				days: 1,
+				...fields,
+			};
 		} else {
 			const input = parse(missedPunchSchema, body);
 			const mCfg = settings.modules.missedPunch;
@@ -188,6 +251,11 @@ export class RequestsService {
 		}
 
 		const req = await this.prisma.$transaction(async (tx) => {
+			if (guard) {
+				// Same lock as punches: a week off and a check-in for one day cannot both slip through.
+				await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${emp.id}))::text`;
+				await guard(tx);
+			}
 			const r = await tx.employeeRequest.create({ data });
 			await tx.requestAction.create({ data: { requestId: r.id, step: 0, action: 'SUBMITTED', note: null } });
 			return r;

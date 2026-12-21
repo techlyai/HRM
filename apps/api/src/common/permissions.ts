@@ -14,6 +14,7 @@ export const PERMISSIONS = {
 	'requests.leave.approve': 'Approve or reject leave requests',
 	'requests.permission.approve': 'Approve or reject permission requests',
 	'requests.missed_punch.approve': 'Approve or reject missed punch requests',
+	'requests.week_off.approve': 'Approve or reject week off requests',
 	'reports.view': 'View reports',
 	'reports.export': 'Export reports (Excel, PDF, CSV)',
 	'org.manage': 'Manage departments, designations, shifts, holidays and leave types',
@@ -27,9 +28,11 @@ export const ALL_PERMISSIONS = Object.keys(PERMISSIONS) as Permission[];
 
 export const isPermission = (p: string): p is Permission => p in PERMISSIONS;
 
-export const approvePermissionFor = (type: 'LEAVE' | 'PERMISSION' | 'MISSED_PUNCH'): Permission =>
+export const approvePermissionFor = (type: 'LEAVE' | 'PERMISSION' | 'MISSED_PUNCH' | 'WEEK_OFF'): Permission =>
 	type === 'LEAVE'
 		? 'requests.leave.approve'
 		: type === 'PERMISSION'
 			? 'requests.permission.approve'
-			: 'requests.missed_punch.approve';
+			: type === 'MISSED_PUNCH'
+				? 'requests.missed_punch.approve'
+				: 'requests.week_off.approve';

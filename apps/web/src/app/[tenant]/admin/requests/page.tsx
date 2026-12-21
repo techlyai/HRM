@@ -9,7 +9,7 @@ import { fmtDate, fmtDateTime, titleCase } from '@/lib/format';
 
 interface Req {
 	id: string;
-	type: 'LEAVE' | 'PERMISSION' | 'MISSED_PUNCH';
+	type: 'LEAVE' | 'PERMISSION' | 'MISSED_PUNCH' | 'WEEK_OFF';
 	status: string;
 	fromDate: string;
 	toDate: string;
@@ -29,13 +29,14 @@ interface Req {
 	actions: { id: string; action: string; note: string | null; createdAt: string; step: number }[];
 }
 
-const TYPE_LABEL = { LEAVE: 'Leave', PERMISSION: 'Permission', MISSED_PUNCH: 'Missed punch' };
+const TYPE_LABEL = { LEAVE: 'Leave', PERMISSION: 'Permission', MISSED_PUNCH: 'Missed punch', WEEK_OFF: 'Week off' };
 
 function period(r: Req) {
 	const from = r.fromDate.slice(0, 10);
 	const to = r.toDate.slice(0, 10);
 	if (r.type === 'PERMISSION') return `${fmtDate(from)} · ${r.fromTime}–${r.toTime} (${r.minutes}m)`;
 	if (r.type === 'MISSED_PUNCH') return `${fmtDate(from)} · ${r.punchType} at ${r.fromTime}`;
+	if (r.type === 'WEEK_OFF') return `${fmtDate(from, { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric' })} · Week off`;
 	return `${fmtDate(from)}${from !== to ? ` – ${fmtDate(to)}` : ''} · ${r.days} day${r.days === 1 ? '' : 's'}`;
 }
 
@@ -50,10 +51,10 @@ function RequestsInner() {
 
 	return (
 		<>
-			<PageHeader eyebrow="People" title="Requests" description="Leave, permission and missed punch requests move through the approval steps configured by the MD." />
+			<PageHeader eyebrow="People" title="Requests" description="Leave, permission, missed punch and week off requests move through the approval steps configured by the MD." />
 			<div className="mb-4 flex flex-wrap items-center justify-between gap-3">
 				<Tabs value={view} onChange={setView} items={[{ value: 'mine', label: 'Awaiting me' }, { value: 'PENDING', label: 'All pending' }, { value: 'ALL', label: 'History' }]} />
-				<Tabs value={type} onChange={setType} items={[{ value: '', label: 'All types' }, { value: 'LEAVE', label: 'Leave' }, { value: 'PERMISSION', label: 'Permission' }, { value: 'MISSED_PUNCH', label: 'Missed punch' }]} />
+				<Tabs value={type} onChange={setType} items={[{ value: '', label: 'All types' }, { value: 'LEAVE', label: 'Leave' }, { value: 'PERMISSION', label: 'Permission' }, { value: 'MISSED_PUNCH', label: 'Missed punch' }, { value: 'WEEK_OFF', label: 'Week off' }]} />
 			</div>
 			{error && <ErrorNote message={error} />}
 			{loading && !data ? (
@@ -137,6 +138,7 @@ function DecisionModal({ r, action, onClose, onDone }: { r: Req; action: 'APPROV
 		>
 			<div className="space-y-4">
 				{r.type === 'MISSED_PUNCH' && action === 'APPROVE' && <p className="text-[13px] text-muted">Approval adds the punch to the attendance ledger and recalculates the day.</p>}
+				{r.type === 'WEEK_OFF' && action === 'APPROVE' && <p className="text-[13px] text-muted">Approval marks this day as a week off in attendance and reports, instead of absent.</p>}
 				<Field label="Note to employee (optional)"><textarea className="input" value={note} onChange={(e) => setNote(e.target.value)} /></Field>
 				{err && <ErrorNote message={err} />}
 			</div>
