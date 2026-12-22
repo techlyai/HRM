@@ -39,10 +39,18 @@ async function adminWith(md: Agent, slug: string, email: string, permissions: st
 }
 
 type Row = Record<string, string | number>;
-interface Section { title: string; columns: { key: string; label: string }[]; rows: Row[] }
+interface Section { heading?: { title: string; note: string }; title: string; columns: { key: string; label: string }[]; rows: Row[] }
 interface ReportBody { title: string; columns: { key: string; label: string }[]; rows: Row[]; summary: { label: string; value: number }[]; meta: { label: string; value: string }[]; sections?: Section[]; generatedAt: string }
 const tile = (r: ReportBody, label: string) => r.summary.find((s) => s.label === label)?.value;
-const section = (r: ReportBody, start: string) => r.sections!.find((s) => s.title.startsWith(start))!;
+/** Rows of every section whose title starts with `start` (the PDF has one such section per shop / branch). */
+const section = (r: ReportBody, start: string) => {
+	const found = r.sections!.filter((s) => s.title.startsWith(start));
+	return { title: found.map((s) => s.title).join(' + '), columns: found[0].columns, rows: found.flatMap((s) => s.rows) };
+};
+const block = (r: ReportBody, branch: string, start: string) => {
+	const i = r.sections!.findIndex((s) => s.heading?.title === branch);
+	return r.sections!.slice(i, i + 2).find((s) => s.title.startsWith(start))!;
+};
 
 describe('Employee-section PDF exports', () => {
 	let md: Agent;
@@ -130,8 +138,16 @@ describe('Employee-section PDF exports', () => {
 		expect(r.title).toBe('Enhanced attendance report');
 		const inS = section(r, 'Employees who checked in');
 		const outS = section(r, 'Employees who did not check in');
-		expect(inS.title).toBe('Employees who checked in (1)');
-		expect(outS.title).toBe('Employees who did not check in (2)');
+		// One block per shop / branch, each with its own totals and its own two tables.
+		expect(r.sections!.filter((s) => s.heading).map((s) => s.heading!.title)).toEqual(['Anna Nagar Shop', 'HQ']);
+		expect(block(r, 'HQ', 'Employees who checked in').title).toBe('Employees who checked in (1)');
+		expect(block(r, 'HQ', 'Employees who did not').title).toBe('Employees who did not check in (1)');
+		expect(block(r, 'Anna Nagar Shop', 'Employees who checked in').rows).toHaveLength(0);
+		expect(block(r, 'Anna Nagar Shop', 'Employees who did not').rows.map((x) => x.code)).toEqual([bala.employeeCode]);
+		expect(r.sections!.find((s) => s.heading?.title === 'HQ')!.heading!.note).toMatch(/Employees 2 .* Checked in 1 .* Not checked in 1/);
+		const summary = section(r, 'Shop / branch summary').rows;
+		expect(summary.map((x) => x.branch)).toEqual(['Anna Nagar Shop', 'HQ', 'Total']);
+		expect(summary[2]).toMatchObject({ employees: 3, in: 1, out: 2 });
 
 		expect(inS.rows).toHaveLength(1);
 		const a = inS.rows[0];
@@ -145,8 +161,7 @@ describe('Employee-section PDF exports', () => {
 
 		expect(outS.rows.map((x) => x.code).sort()).toEqual([bala.employeeCode, chitra.employeeCode].sort());
 		expect(outS.rows.every((x) => x.checkin === 'Not checked in')).toBe(true);
-		expect(outS.rows.find((x) => x.code === bala.employeeCode)!.location).toBe('Anna Nagar Shop');
-		expect(outS.rows.find((x) => x.code === chitra.employeeCode)!.reason).toBe('On approved leave');
+				expect(outS.rows.find((x) => x.code === chitra.employeeCode)!.reason).toBe('On approved leave');
 		expect(['Absent', 'Shift not started yet', 'Week off']).toContain(outS.rows.find((x) => x.code === bala.employeeCode)!.reason);
 
 		expect(tile(r, 'Total employees')).toBe(3);
@@ -329,7 +344,7 @@ describe('Week off requests', () => {
 		const monthly = (await emp.get(`/api/portal/attendance/monthly?month=${date.slice(0, 7)}`)).body;
 		expect(monthly.days.find((d: { date: string }) => d.date === date).status).toBe('WEEKLY_OFF');
 		const detailed = (await md.get(`/api/admin/reports/attendance-detailed?date=${date}&employeeId=${employee.id}`)).body;
-		expect(detailed.sections.find((s: { title: string }) => s.title.startsWith('Employees who did not')).rows[0]).toMatchObject({ checkin: 'Not checked in', reason: 'Week off' });
+		expect(section(detailed, 'Employees who did not').rows[0]).toMatchObject({ checkin: 'Not checked in', reason: 'Week off' });
 		expect(await prisma.attendanceDay.count({ where: { employeeId: employee.id } })).toBe(0);
 		expect(await prisma.attendanceEvent.count({ where: { employeeId: employee.id } })).toBe(0);
 		expect(await prisma.notification.count({ where: { employeeId: employee.id, title: 'Your week off request was approved' } })).toBe(1);

@@ -46,8 +46,14 @@ type ReportRow = Record<string, string | number>;
 
 /** A titled table inside a PDF report (e.g. "Checked in" and "Not checked in"). */
 export interface ReportSection {
+	/** Banner drawn above the section: starts a new group (a shop / branch) with its own totals. */
+	heading?: { title: string; note: string };
 	title: string;
 	tone?: 'good' | 'bad' | 'neutral';
+	/** Add a serial number column (default true). */
+	numbered?: boolean;
+	/** Print the last row in bold (a totals row). */
+	boldLast?: boolean;
 	columns: ReportColumn[];
 	rows: ReportRow[];
 	emptyText?: string;
@@ -526,6 +532,17 @@ export class ReportsService {
 		const period = single ? niceDate(from) : `${niceDate(from)} to ${niceDate(to)}`;
 		const employees = new Set(reg.map((r) => r.employeeId)).size;
 		const statusOf = (r: RegisterRow) => (r.firstIn && !r.lastOut && r.date === today ? 'Checked in' : STATUS_TEXT[r.status]);
+		const assigned = (r: RegisterRow) => (r.location === '-' ? 'Not assigned' : r.location);
+		const isOff = (r: RegisterRow) => r.status === 'HOLIDAY' || r.status === 'WEEKLY_OFF';
+		const counts = (rs: RegisterRow[]) => ({
+			employees: new Set(rs.map((r) => r.employeeId)).size,
+			in: rs.filter((r) => r.firstIn).length,
+			out: rs.filter((r) => !r.firstIn).length,
+			absent: rs.filter((r) => !r.firstIn && r.status === 'ABSENT').length,
+			leave: rs.filter((r) => !r.firstIn && r.status === 'ON_LEAVE').length,
+			off: rs.filter((r) => !r.firstIn && isOff(r)).length,
+		});
+		const all = counts(reg);
 		const base = {
 			subtitle: `${tenant.name} · ${period}`,
 			company: tenant.name,
@@ -535,42 +552,82 @@ export class ReportsService {
 				{ label: 'Total employees', value: employees },
 				{ label: single ? 'Checked in' : 'Check-ins (employee-days)', value: inRows.length, tone: 'good' as const },
 				{ label: single ? 'Not checked in' : 'No check-in (employee-days)', value: outRows.length, tone: 'bad' as const },
-				{ label: 'Absent', value: outRows.filter((r) => r.status === 'ABSENT').length },
-				{ label: 'Leave / holiday / week off', value: outRows.filter((r) => ['ON_LEAVE', 'HOLIDAY', 'WEEKLY_OFF'].includes(r.status)).length },
+				{ label: 'Absent', value: all.absent },
+				{ label: 'Leave / holiday / week off', value: all.leave + all.off },
 			],
 			fileName: `${type}-${from}${single ? '' : `_to_${to}`}`,
 		};
 
+		// Overview tables shared by both reports: one line per shop / branch, and one per day for ranges.
+		const branches = [...this.groupBy(reg, assigned).entries()].sort(([x], [y]) => x.localeCompare(y));
+		const countColumns: ReportColumn[] = [
+			{ key: 'employees', label: 'Employees', align: 'right' },
+			{ key: 'in', label: 'Checked in', align: 'right' },
+			{ key: 'out', label: 'Not checked in', align: 'right' },
+			{ key: 'absent', label: 'Absent', align: 'right' },
+			{ key: 'leave', label: 'On leave', align: 'right' },
+			{ key: 'off', label: 'Holiday / week off', align: 'right' },
+		];
+		const overview: ReportSection[] = [
+			{
+				title: 'Shop / branch summary',
+				numbered: false,
+				boldLast: branches.length > 1,
+				columns: [{ key: 'branch', label: 'Shop / branch', width: 1.8 }, ...countColumns],
+				rows: [...branches.map(([name, rs]) => ({ branch: name, ...counts(rs) })), ...(branches.length > 1 ? [{ branch: 'Total', ...all }] : [])],
+				emptyText: 'No employees match the selected filters.',
+			},
+		];
+		if (!single) {
+			overview.push({
+				title: 'Day-by-day summary',
+				numbered: false,
+				columns: [{ key: 'date', label: 'Date', width: 1.8 }, ...countColumns],
+				rows: [...this.groupBy(reg, (r) => r.date).entries()].map(([date, rs]) => ({ date: `${niceDate(date)} (${DateTime.fromISO(date, { zone: 'utc' }).toFormat('ccc')})`, ...counts(rs), employees: rs.length })),
+			});
+		}
+		const note = (rs: RegisterRow[]) => {
+			const c = counts(rs);
+			return `Employees ${c.employees}   |   Checked in ${c.in}   |   Not checked in ${c.out}`;
+		};
+
 		if (type === 'attendance') {
+			const row = (r: RegisterRow) => ({
+				code: r.employeeCode,
+				name: r.name,
+				date: niceDate(r.date),
+				location: assigned(r),
+				department: r.department,
+				shift: r.shift,
+				in: this.fmtTime(r.firstIn, tz),
+				out: this.fmtTime(r.lastOut, tz),
+				worked: r.workedMinutes ? hm(r.workedMinutes) : '-',
+				late: r.isLate ? lateText(r.lateMinutes) : '-',
+				status: statusOf(r),
+			});
+			const columns: ReportColumn[] = [
+				{ key: 'code', label: 'Employee ID', width: 0.9 },
+				{ key: 'name', label: 'Employee name', width: 1.6 },
+				{ key: 'date', label: 'Date', width: 0.9 },
+				{ key: 'location', label: 'Shop / branch', width: 1.3 },
+				{ key: 'department', label: 'Department', width: 1.1 },
+				{ key: 'shift', label: 'Shift', width: 0.9 },
+				{ key: 'in', label: 'Check-in', width: 0.8 },
+				{ key: 'out', label: 'Check-out', width: 0.8 },
+				{ key: 'worked', label: 'Worked', width: 0.7, align: 'right' },
+				{ key: 'late', label: 'Late by', width: 0.6, align: 'right' },
+				{ key: 'status', label: 'Status', width: 1 },
+			];
 			return {
 				...base,
 				title: 'Attendance report',
-				columns: [
-					{ key: 'code', label: 'Employee ID', width: 0.9 },
-					{ key: 'name', label: 'Employee name', width: 1.6 },
-					{ key: 'date', label: 'Date', width: 0.9 },
-					{ key: 'location', label: 'Shop / branch', width: 1.3 },
-					{ key: 'department', label: 'Department', width: 1.1 },
-					{ key: 'shift', label: 'Shift', width: 0.9 },
-					{ key: 'in', label: 'Check-in', width: 0.8 },
-					{ key: 'out', label: 'Check-out', width: 0.8 },
-					{ key: 'worked', label: 'Worked', width: 0.7, align: 'right' },
-					{ key: 'late', label: 'Late by', width: 0.6, align: 'right' },
-					{ key: 'status', label: 'Status', width: 1 },
+				columns,
+				rows: reg.map(row),
+				// In the PDF each shop / branch is its own block, so the branch column is dropped there.
+				sections: [
+					...overview,
+					...branches.map(([name, rs]) => ({ heading: { title: name, note: note(rs) }, title: '', columns: columns.filter((c) => c.key !== 'location'), rows: rs.map(row) })),
 				],
-				rows: reg.map((r) => ({
-					code: r.employeeCode,
-					name: r.name,
-					date: niceDate(r.date),
-					location: r.location === '-' ? 'Not assigned' : r.location,
-					department: r.department,
-					shift: r.shift,
-					in: this.fmtTime(r.firstIn, tz),
-					out: this.fmtTime(r.lastOut, tz),
-					worked: r.workedMinutes ? hm(r.workedMinutes) : '-',
-					late: r.isLate ? lateText(r.lateMinutes) : '-',
-					status: statusOf(r),
-				})),
 			};
 		}
 
@@ -590,8 +647,7 @@ export class ReportsService {
 			if (!firstEvent.has(key)) firstEvent.set(key, e);
 		}
 		const exact = (d: Date | null) => (d ? DateTime.fromJSDate(d, { zone: tz }).toFormat('h:mm:ss a') : '-');
-		const assigned = (r: RegisterRow) => (r.location === '-' ? 'Not assigned' : r.location);
-		const checkedIn = inRows.map((r) => {
+		const inRow = (r: RegisterRow) => {
 			const e = firstEvent.get(`${r.employeeId}|${r.date}`);
 			const hasGps = e?.latitude != null && e?.longitude != null;
 			const branch = e?.officeLocation?.name ?? assigned(r);
@@ -610,8 +666,8 @@ export class ReportsService {
 				out: this.fmtTime(r.lastOut, tz),
 				reason: '',
 			};
-		});
-		const notIn = outRows.map((r) => ({
+		};
+		const outRow = (r: RegisterRow) => ({
 			code: r.employeeCode,
 			name: r.name,
 			date: niceDate(r.date),
@@ -621,14 +677,16 @@ export class ReportsService {
 			department: r.department,
 			shift: r.shift,
 			reason: NOT_IN_REASON[r.status] ?? STATUS_TEXT[r.status],
-		}));
+		});
+		const checkedIn = inRows.map(inRow);
+		const notIn = outRows.map(outRow);
 		const inColumns: ReportColumn[] = [
 			{ key: 'code', label: 'Employee ID', width: 0.85 },
 			{ key: 'name', label: 'Employee name', width: 1.45 },
 			{ key: 'date', label: 'Date', width: 0.9 },
 			{ key: 'checkin', label: 'Check-in status', width: 0.95 },
 			{ key: 'in', label: 'Check-in time', width: 0.95 },
-			{ key: 'location', label: 'Shop / branch', width: 1.2 },
+			{ key: 'location', label: 'Checked in at', width: 1.2 },
 			{ key: 'place', label: 'Check-in location', width: 1.5 },
 			{ key: 'gps', label: 'GPS coordinates', width: 1.45 },
 			{ key: 'accuracy', label: 'GPS accuracy', width: 0.8 },
@@ -640,41 +698,21 @@ export class ReportsService {
 			{ key: 'code', label: 'Employee ID', width: 0.85 },
 			{ key: 'name', label: 'Employee name', width: 1.6 },
 			{ key: 'date', label: 'Date', width: 0.9 },
-			{ key: 'location', label: 'Assigned shop / branch', width: 1.5 },
 			{ key: 'department', label: 'Department', width: 1.2 },
 			{ key: 'shift', label: 'Shift', width: 0.9 },
 			{ key: 'checkin', label: 'Check-in status', width: 1.1 },
 			{ key: 'reason', label: 'Reason', width: 1.4 },
 		];
-		const sections: ReportSection[] = [];
-		if (!single) {
-			const byDate = this.groupBy(reg, (r) => r.date);
-			sections.push({
-				title: 'Day-by-day summary',
-				columns: [
-					{ key: 'date', label: 'Date', width: 1.2 },
-					{ key: 'total', label: 'Employees', align: 'right' },
-					{ key: 'in', label: 'Checked in', align: 'right' },
-					{ key: 'out', label: 'Not checked in', align: 'right' },
-					{ key: 'absent', label: 'Absent', align: 'right' },
-					{ key: 'leave', label: 'On leave', align: 'right' },
-					{ key: 'off', label: 'Holiday / week off', align: 'right' },
-				],
-				rows: [...byDate.entries()].map(([date, rs]) => ({
-					date: `${niceDate(date)} (${DateTime.fromISO(date, { zone: 'utc' }).toFormat('ccc')})`,
-					total: rs.length,
-					in: rs.filter((r) => r.firstIn).length,
-					out: rs.filter((r) => !r.firstIn).length,
-					absent: rs.filter((r) => !r.firstIn && r.status === 'ABSENT').length,
-					leave: rs.filter((r) => !r.firstIn && r.status === 'ON_LEAVE').length,
-					off: rs.filter((r) => !r.firstIn && (r.status === 'HOLIDAY' || r.status === 'WEEKLY_OFF')).length,
-				})),
-			});
+		// One block per shop / branch (the employee's assigned branch): who checked in, then who did not.
+		const sections: ReportSection[] = [...overview];
+		for (const [name, rs] of branches) {
+			const ins = rs.filter((r) => r.firstIn).map(inRow);
+			const outs = rs.filter((r) => !r.firstIn).map(outRow);
+			sections.push(
+				{ heading: { title: name, note: note(rs) }, title: `Employees who checked in (${ins.length})`, tone: 'good', columns: inColumns, rows: ins, emptyText: 'Nobody from this shop / branch checked in during this period.' },
+				{ title: `Employees who did not check in (${outs.length})`, tone: 'bad', columns: outColumns, rows: outs, emptyText: 'Everyone from this shop / branch checked in during this period.' },
+			);
 		}
-		sections.push(
-			{ title: `Employees who checked in (${checkedIn.length})`, tone: 'good', columns: inColumns, rows: checkedIn, emptyText: 'Nobody checked in during this period.' },
-			{ title: `Employees who did not check in (${notIn.length})`, tone: 'bad', columns: outColumns, rows: notIn, emptyText: 'Everyone checked in during this period.' },
-		);
 		return {
 			...base,
 			title: 'Enhanced attendance report',
@@ -843,7 +881,11 @@ export class ReportsService {
 						return [...parts, cur].join(' ');
 					})
 					.join(' ');
-			const table = (columns: ReportColumn[], rows: ReportRow[], emptyText: string) => {
+			const GRID = '#cbd0d6';
+			const table = (cols: ReportColumn[], data: ReportRow[], emptyText: string, opts: { numbered?: boolean; boldLast?: boolean } = {}) => {
+				const numbered = opts.numbered !== false;
+				const columns: ReportColumn[] = numbered ? [{ key: '__n', label: 'S.No', width: 0.62, align: 'right' }, ...cols] : cols;
+				const rows = numbered ? data.map((r, i) => ({ ...r, __n: i + 1 })) : data;
 				const total = columns.reduce((a, c) => a + (c.width ?? 1), 0);
 				const widths = columns.map((c) => ((c.width ?? 1) / total) * W);
 				const xs = widths.map((_, i) => M + widths.slice(0, i).reduce((a, b) => a + b, 0));
@@ -858,9 +900,16 @@ export class ReportsService {
 					doc.fillColor(color);
 					columns.forEach((c, i) => doc.text(texts[i], xs[i] + PAD, y + 4, { width: widths[i] - PAD * 2, align: c.align ?? 'left' }));
 				};
+				/** Cell borders for the row just measured, like a spreadsheet grid. */
+				const grid = (h: number, color: string) => {
+					doc.lineWidth(0.5).strokeColor(color);
+					doc.rect(M, y, W, h).stroke();
+					xs.slice(1).forEach((x) => doc.moveTo(x, y).lineTo(x, y + h).stroke());
+				};
 				const head = measure(columns.map((c) => c.label), 'Helvetica-Bold');
 				const header = () => {
 					doc.rect(M, y, W, head.h).fill('#1f2937');
+					grid(head.h, '#4b5563');
 					doc.font('Helvetica-Bold').fontSize(FS);
 					draw(head.texts, '#ffffff');
 					y += head.h;
@@ -871,43 +920,71 @@ export class ReportsService {
 				}
 				header();
 				if (!rows.length) {
-					doc.font('Helvetica').fontSize(8.5).fillColor('#6b7280').text(emptyText, M + PAD, y + 6, { lineBreak: false });
-					y += 22;
+					doc.lineWidth(0.5).strokeColor(GRID).rect(M, y, W, 20).stroke();
+					doc.font('Helvetica-Oblique').fontSize(8).fillColor('#6b7280').text(emptyText, M + PAD, y + 6, { lineBreak: false });
+					y += 26;
 					return;
 				}
 				rows.forEach((row, idx) => {
-					const m = measure(columns.map((c) => String(row[c.key] ?? '')), 'Helvetica');
+					const bold = !!opts.boldLast && idx === rows.length - 1;
+					const font = bold ? 'Helvetica-Bold' : 'Helvetica';
+					const m = measure(columns.map((c) => String(row[c.key] ?? '')), font);
 					if (y + m.h > bottom) {
 						doc.addPage();
 						y = M;
 						header();
 					}
-					if (idx % 2 === 1) doc.rect(M, y, W, m.h).fill('#f1f3f5');
-					doc.font('Helvetica').fontSize(FS);
+					if (bold) doc.rect(M, y, W, m.h).fill('#e5e7eb');
+					else if (idx % 2 === 1) doc.rect(M, y, W, m.h).fill('#f6f7f9');
+					grid(m.h, GRID);
+					doc.font(font).fontSize(FS);
 					draw(m.texts, '#111827');
 					y += m.h;
 				});
-				doc.moveTo(M, y).lineTo(M + W, y).lineWidth(0.5).strokeColor('#d1d5db').stroke();
 				y += 6;
 			};
 
 			if (r.sections?.length) {
 				for (const s of r.sections) {
-					// Keep a section heading together with its table header and first row.
-					if (y + 22 + 30 + 16 > bottom) {
+					// Keep a group banner / section title together with its table header and first row.
+					const need = (s.heading ? 34 : 0) + (s.title ? 20 : 0) + 30 + 16;
+					if (y + need > bottom) {
 						doc.addPage();
 						y = M;
 					}
-					const c = TONE[s.tone ?? 'neutral'];
-					doc.rect(M, y, 3, 14).fill(c.fg);
-					doc.font('Helvetica-Bold').fontSize(11).fillColor(c.fg).text(s.title, M + 9, y + 2, { lineBreak: false });
-					y += 22;
-					table(s.columns, s.rows, s.emptyText ?? 'No records.');
-					y += 10;
+					if (s.heading) {
+						y += 4;
+						doc.rect(M, y, W, 22).fill('#1f2937');
+						doc.font('Helvetica-Bold').fontSize(10.5).fillColor('#ffffff').text(s.heading.title.toUpperCase(), M + 9, y + 6.5, { characterSpacing: 0.4, lineBreak: false });
+						doc.font('Helvetica').fontSize(8.5).fillColor('#e5e7eb').text(s.heading.note, M, y + 7.5, { width: W - 9, align: 'right', lineBreak: false });
+						y += 30;
+					}
+					if (s.title) {
+						const c = TONE[s.tone ?? 'neutral'];
+						doc.rect(M, y, 3, 13).fill(c.fg);
+						doc.font('Helvetica-Bold').fontSize(10).fillColor(c.fg).text(s.title, M + 9, y + 2, { lineBreak: false });
+						y += 20;
+					}
+					table(s.columns, s.rows, s.emptyText ?? 'No records.', { numbered: s.numbered, boldLast: s.boldLast });
+					y += 8;
 				}
 			} else {
 				table(r.columns, r.rows, 'No records match the selected filters.');
 			}
+
+			// Sign-off lines at the end of the report.
+			if (y + 58 > bottom) {
+				doc.addPage();
+				y = M;
+			}
+			y += 34;
+			const signW = W / 3 - 30;
+			['Prepared by', 'Verified by', 'Approved by'].forEach((label, i) => {
+				const x = M + i * (W / 3) + 15;
+				doc.moveTo(x, y).lineTo(x + signW, y).lineWidth(0.6).strokeColor('#6b7280').stroke();
+				doc.font('Helvetica').fontSize(8).fillColor('#374151').text(label, x, y + 5, { width: signW, align: 'center', lineBreak: false });
+				doc.font('Helvetica').fontSize(7).fillColor('#9ca3af').text('Name, signature and date', x, y + 16, { width: signW, align: 'center', lineBreak: false });
+			});
 
 			// Footer on every page, written last so "Page x of y" knows the total.
 			const range = doc.bufferedPageRange();
